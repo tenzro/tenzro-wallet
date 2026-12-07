@@ -44,10 +44,14 @@ export async function evaluatePrf(
       rpId: opts.rpId,
       userVerification: 'required',
       extensions: {
-        prf: { eval: { first: prfSalt(label) } },
+        prf: { eval: { first: prfSalt(label) as BufferSource } },
       } as AuthenticationExtensionsClientInputs,
       ...(opts.credentialId
-        ? { allowCredentials: [{ type: 'public-key' as const, id: opts.credentialId }] }
+        ? {
+            allowCredentials: [
+              { type: 'public-key' as const, id: opts.credentialId as BufferSource },
+            ],
+          }
         : {}),
     },
   })) as PublicKeyCredential | null;
@@ -74,7 +78,7 @@ export async function registerWithPrf(
       ...options,
       extensions: {
         ...options.extensions,
-        prf: { eval: { first: prfSalt(label) } },
+        prf: { eval: { first: prfSalt(label) as BufferSource } },
       } as AuthenticationExtensionsClientInputs,
     },
   })) as PublicKeyCredential | null;
