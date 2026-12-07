@@ -9,7 +9,7 @@ import { useWallet } from '@/components/wallet-context';
 import { createAccount, signIn, signerOf } from '@/lib/account';
 import { WALLET_NAME, rpId } from '@/lib/config';
 import { deviceLabel } from '@/lib/device';
-import { NeedsFunds, enrollOnChain, feeAccount } from '@/lib/enrol';
+import { type Activity, recentActivity } from '@/lib/history';
 import { roots } from '@/lib/keystore';
 
 export default function Home() {
@@ -84,14 +84,26 @@ function Welcome() {
 }
 
 function Account() {
-  const { wallet, view, balance, setWallet } = useWallet();
+  const { wallet, net, view, balance, setWallet } = useWallet();
+  const [activity, setActivity] = useState<Activity[] | null>(null);
+  const account = wallet?.account;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: re-read the history when the balance changes
+  useEffect(() => {
+    if (!net || !account) return;
+    let live = true;
+    recentActivity(net.rpc, account)
+      .then((a) => live && setActivity(a))
+      .catch(() => live && setActivity([]));
+    return () => {
+      live = false;
+    };
+  }, [net, account, balance]);
   if (!wallet) return null;
   const r = view ? roots(view) : null;
   const devices = view?.keystore?.credentials.length ?? 1;
   const guardians = view?.keystore?.recovery_signers.length ?? 0;
   return (
     <>
-      {wallet.pqEnrolled === false ? <FinishSetup /> : null}
       <Section title="Balance">
         <p className="text-display-sm font-medium tabular">
           {balance === null ? '...' : `${formatAmount(balance)} TNZO`}
@@ -107,6 +119,27 @@ function Account() {
         description="Payments to this account reach every device linked to it."
       >
         <CodeBox code={wallet.account} />
+      </Section>
+      <Section title="Activity">
+        {activity === null ? (
+          <p className="text-sm text-foreground-muted">...</p>
+        ) : activity.length === 0 ? (
+          <p className="text-sm text-foreground-muted">No transactions yet.</p>
+        ) : (
+          <ul className="space-y-2 text-sm">
+            {activity.map((t) => (
+              <li key={t.hash} className="flex justify-between gap-3">
+                <span>
+                  {t.direction === 'in' ? 'Received' : 'Sent'} {t.kind}
+                  {t.status === 'reverted' ? ' (reverted)' : ''}
+                </span>
+                <span className="tabular">
+                  {t.value ? `${formatAmount(BigInt(t.value))} TNZO` : ''}
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
       </Section>
       <Section title="Protection">
         <ul className="space-y-2 text-sm">
@@ -135,47 +168,5 @@ function Account() {
         Sign out on this device
       </Button>
     </>
-  );
-}
-
-/**
- * A new account's passkey must enrol its post-quantum key in chain state
- * before the account can act on chain. The enrolment is paid from the
- * passkey's own account, which starts empty.
- */
-function FinishSetup() {
-  const { wallet, net, setWallet } = useWallet();
-  const [fee, setFee] = useState<string | null>(null);
-  const enrol = useAction();
-  useEffect(() => {
-    if (wallet) feeAccount(wallet.passkey).then(setFee);
-  }, [wallet]);
-  if (!wallet || !net) return null;
-  return (
-    <Section
-      title="Finish setting up"
-      description="Before this account can act on the network, your passkey enrols its post-quantum key. The fee is paid from the passkey's own account, which starts empty: send it a little TNZO, wait a few seconds, then enrol."
-    >
-      {fee ? <CodeBox code={fee} /> : null}
-      {enrol.error ? <Notice tone="danger">{enrol.error}</Notice> : null}
-      <Button
-        pending={enrol.pending}
-        onClick={() =>
-          enrol.run(async () => {
-            try {
-              await enrollOnChain(net.rpc, signerOf(wallet), wallet.passkey);
-            } catch (e) {
-              if (e instanceof NeedsFunds) {
-                throw new Error('The passkey’s account holds nothing yet. Send it TNZO first.');
-              }
-              throw e;
-            }
-            setWallet({ ...wallet, pqEnrolled: true });
-          })
-        }
-      >
-        Enrol the key
-      </Button>
-    </Section>
   );
 }

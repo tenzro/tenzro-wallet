@@ -6,7 +6,6 @@ import { KeystoreClient, type KeystoreView } from 'tenzro-sdk';
 
 import { CodeBox, Field, Mono, Notice, Section, useAction } from '@/components/ui';
 import { useWallet } from '@/components/wallet-context';
-import { enrollPasskey } from '@/lib/account';
 import { isAccount } from '@/lib/bytes';
 import { CHAIN_ID, SPONSOR_URL, WALLET_NAME, rpId } from '@/lib/config';
 import { deviceLabel } from '@/lib/device';
@@ -114,7 +113,8 @@ export default function Recover() {
                 userName: WALLET_NAME,
                 label: deviceLabel(),
               });
-              const { passkey } = await enrollPasskey(net.rpc, created, WALLET_NAME);
+              const { prf: _prf, registrationAuthenticatorData: _auth, ...passkey } = created;
+              created.prf.fill(0);
               update({ account, passkey });
             })
           }
@@ -152,7 +152,6 @@ export default function Recover() {
                   did: record.owner_did,
                   passkey: rec.passkey,
                   anchor: null,
-                  pqEnrolled: true,
                 });
                 update(null);
                 window.location.href = '/';

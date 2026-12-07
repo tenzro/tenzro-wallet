@@ -4,9 +4,19 @@
  * phrase, no key to write down. This device remembers only public data.
  */
 
-import { type KeystoreAnchor, KeystoreClient, PasskeyRpcClient, type RpcClient } from 'tenzro-sdk';
+import {
+  ACCOUNT_OWNER_SIGNATURE_CONTEXT,
+  type AccountSigner,
+  type EnrollPasskeyResponse,
+  type KeystoreAnchor,
+  KeystoreClient,
+  PasskeyRpcClient,
+  type RpcClient,
+  accountSignatureJson,
+  messageRepresentative,
+} from 'tenzro-sdk';
 
-import { toHex } from './bytes';
+import { fromHex, toHex } from './bytes';
 import {
   type CreatedPasskey,
   type CredentialsApi,
@@ -16,6 +26,7 @@ import {
   createPasskey,
   passkeyOf,
   pickPasskey,
+  signerOfCreated,
 } from './passkey';
 
 export interface Wallet {
@@ -26,8 +37,6 @@ export interface Wallet {
   readonly passkey: Passkey;
   /** The account's first passkey while its keystore is not yet on chain. */
   readonly anchor: KeystoreAnchor | null;
-  /** Whether this passkey's post-quantum key is enrolled in chain state. */
-  readonly pqEnrolled?: boolean;
 }
 
 const STORE_KEY = 'wallet';
@@ -69,18 +78,24 @@ export function signerOf(wallet: Wallet, api?: CredentialsApi): PasskeySigner {
   return new PasskeySigner(wallet.passkey, api ?? browserCredentials());
 }
 
+/** Context of the identity registration statement the keys sign. */
+const IDENTITY_REGISTRATION_CONTEXT = new TextEncoder().encode('tenzro/identity/registration');
+
 /** A custody authorization by this device's passkey, for the challenge the node issued. */
 export async function authorize(
   wallet: Wallet,
-  challenge: { challenge_id: string; webauthn_challenge: string; challenge_hex?: string },
-  signer: PasskeySigner = signerOf(wallet),
+  challenge: { challenge_id: string; challenge_hex?: string },
+  signer: AccountSigner = signerOf(wallet),
 ) {
-  const a = await signer.authorizeChallenge(challenge.webauthn_challenge, challenge.challenge_hex);
+  if (!challenge.challenge_hex) throw new Error('The node issued no challenge digest.');
+  const digest = fromHex(challenge.challenge_hex);
+  const legs = await signer.signAccount(
+    await messageRepresentative(ACCOUNT_OWNER_SIGNATURE_CONTEXT, digest),
+  );
   return {
     challenge_id: challenge.challenge_id,
     credential_id_hex: `0x${wallet.passkey.credentialId}`,
-    assertion: a.assertion,
-    ...(a.mlDsaSignatureHex ? { ml_dsa_signature_hex: a.mlDsaSignatureHex } : {}),
+    signature: accountSignatureJson(legs),
     ...(wallet.anchor ? { anchor: wallet.anchor } : {}),
   };
 }
@@ -94,59 +109,87 @@ export interface CreateAccountOptions {
 }
 
 /**
- * A new passkey enrols with the network: it proves possession of itself and
- * of the ML-DSA-65 key its PRF derives, and the node registers both. Every
- * passkey the network accepts, a device about to be linked or a recovery's new
- * passkey included, is enrolled first: the chain verifies its signatures with
- * the enrolled key.
+ * A new passkey enrols with the network: it proves possession of the
+ * ML-DSA-65 and SLH-DSA keys its PRF derives (both sign an `enroll_key`
+ * custody challenge) and the node registers the account. A second call, with
+ * the keys' signature over the registration statement, registers the
+ * identity on chain. A passkey that cannot answer the PRF cannot make an
+ * account: createPasskey refuses it before anything reaches the node.
  */
-export async function enrollPasskey(
-  rpc: RpcClient,
-  created: CreatedPasskey,
-  displayName: string,
-  api: CredentialsApi = browserCredentials(),
-) {
+export async function enrollPasskey(rpc: RpcClient, created: CreatedPasskey, displayName: string) {
   const passkeys = new PasskeyRpcClient(rpc);
-  const challenge = await passkeys.createCustodyChallenge({
-    account_address: `0x${created.publicKey}`,
-    operation: 'enroll_passkey',
-    target_hex: `0x${created.credentialId}`,
-  });
-  const signer = new PasskeySigner(created, api);
-  const auth = await signer.authorizeChallenge(
-    challenge.webauthn_challenge,
-    challenge.challenge_hex,
-  );
-  if (!auth.pq) {
-    throw new Error(
-      'This passkey cannot make an account here. The network needs a second, post-quantum key, and the wallet derives it from the passkey with the WebAuthn PRF extension, which this browser or authenticator does not offer. Use Chrome or Edge 116 or newer, Safari 18 or newer, or Firefox 139 or newer, with a platform passkey (Touch ID, Windows Hello, Android) or a FIDO2.1 security key that supports hmac-secret.',
-    );
-  }
-  const enrolled = await passkeys.enroll({
-    ml_dsa_public_key_hex: `0x${toHex(auth.pq.publicKey)}`,
-    display_name: displayName,
-    passkey_public_key_hex: `0x${created.publicKey}`,
-    credential_id_hex: `0x${created.credentialId}`,
-    registration_authenticator_data_hex: `0x${toHex(created.registrationAuthenticatorData)}`,
-    rp_id: created.rpId,
-    salt: 0,
-    authorization: {
-      challenge_id: challenge.challenge_id,
+  const signer = signerOfCreated(created);
+  try {
+    // A custody challenge is single use: every enrolment call gets its own.
+    const authorization = async () => {
+      const challenge = await passkeys.createCustodyChallenge({
+        account_address: `0x${created.publicKey}`,
+        operation: 'enroll_key',
+        target_hex: `0x${created.credentialId}`,
+      });
+      const digest = fromHex(challenge.challenge_hex);
+      return {
+        challenge_id: challenge.challenge_id,
+        credential_id_hex: `0x${created.credentialId}`,
+        signature: accountSignatureJson(
+          await signer.signAccount(
+            await messageRepresentative(ACCOUNT_OWNER_SIGNATURE_CONTEXT, digest),
+          ),
+        ),
+      };
+    };
+    const params = {
+      display_name: displayName,
+      account_public_key_hex: `0x${created.publicKey}`,
+      slh_dsa_public_key_hex: `0x${created.slhDsaPublicKey ?? ''}`,
       credential_id_hex: `0x${created.credentialId}`,
-      assertion: auth.assertion,
-      ...(auth.mlDsaSignatureHex ? { ml_dsa_signature_hex: auth.mlDsaSignatureHex } : {}),
-    },
-  });
-  const { registrationAuthenticatorData: _, ...made } = created;
-  const passkey: Passkey = { ...made, pqPublicKey: toHex(auth.pq.publicKey) };
-  return { enrolled, passkey };
+      registration_authenticator_data_hex: `0x${toHex(created.registrationAuthenticatorData)}`,
+      rp_id: created.rpId,
+      salt: 0,
+    };
+    let identityError: string | null = null;
+    let enrolled = (await passkeys.enroll({
+      ...params,
+      authorization: await authorization(),
+    })) as EnrollPasskeyResponse & IdentityStep;
+    if (enrolled.identity_on_chain === false && enrolled.registration_statement_hex) {
+      const statement = fromHex(enrolled.registration_statement_hex);
+      const proof = accountSignatureJson(
+        await signer.signAccount(
+          await messageRepresentative(IDENTITY_REGISTRATION_CONTEXT, statement),
+        ),
+      );
+      // The account exists once its keys are enrolled; the on-chain identity is a
+      // second step the node may refuse, which is reported and does not undo the account.
+      try {
+        enrolled = (await passkeys.enroll({
+          ...params,
+          authorization: await authorization(),
+          registration_proof: proof,
+        })) as EnrollPasskeyResponse & IdentityStep;
+      } catch (e) {
+        identityError = e instanceof Error ? e.message : String(e);
+      }
+    }
+    const { registrationAuthenticatorData: _a, prf: _p, ...made } = created;
+    return { enrolled, passkey: made as Passkey, identityError };
+  } finally {
+    created.prf.fill(0);
+  }
+}
+
+/** The identity step the node reports beside the enrolment. */
+interface IdentityStep {
+  identity_on_chain?: boolean;
+  identity_tx?: string | null;
+  registration_statement_hex?: string | null;
 }
 
 /**
- * One tap: the passkey is created, proves possession of itself to the node,
- * and the node answers the identity and account it derives. A node of
- * another operator, where there is one, must derive the same account from
- * the same passkey before the wallet accepts it.
+ * One tap: the passkey is created, its keys prove possession of themselves
+ * to the node, and the node answers the identity and account it derives. A
+ * node of another operator, where there is one, must derive the same
+ * account from the same passkey before the wallet accepts it.
  */
 export async function createAccount(
   rpc: RpcClient,
@@ -158,7 +201,7 @@ export async function createAccount(
     { rpId: opts.rpId, rpName: opts.rpName, userName: opts.name, label: opts.deviceLabel },
     api,
   );
-  const { enrolled, passkey } = await enrollPasskey(rpc, created, opts.name, api);
+  const { enrolled, passkey } = await enrollPasskey(rpc, created, opts.name);
   const anchor = enrolled.anchor;
   const check = new KeystoreClient(second ?? rpc);
   const view = await check.getKeystore(enrolled.smart_account_address, anchor ?? undefined);
@@ -170,7 +213,6 @@ export async function createAccount(
     did: enrolled.did,
     passkey,
     anchor,
-    pqEnrolled: false,
   };
 }
 
@@ -215,6 +257,5 @@ export async function signIn(
     did: view.keystore.owner_did,
     passkey: passkeyOf(credential),
     anchor: null,
-    pqEnrolled: true,
   };
 }

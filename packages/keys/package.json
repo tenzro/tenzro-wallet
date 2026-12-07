@@ -1,0 +1,17 @@
+{
+  "name": "@tenzro/keys",
+  "version": "0.1.0",
+  "description": "Tenzro account keys derived from a passkey's WebAuthn PRF output: the same derivation as the Tenzro node and CLI, for wallets and consoles.",
+  "type": "module",
+  "license": "Apache-2.0",
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "exports": { ".": "./src/index.ts", "./package.json": "./package.json" },
+  "files": ["src", "README.md"],
+  "scripts": { "test": "vitest run", "typecheck": "tsc --noEmit" },
+  "dependencies": {
+    "@noble/hashes": "2.4.0",
+    "@noble/post-quantum": "0.7.1"
+  },
+  "devDependencies": { "typescript": "5.7.3", "vitest": "4.1.5", "@types/node": "22.10.5" }
+}

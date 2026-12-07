@@ -25,7 +25,7 @@ function concat(...parts: Uint8Array[]): Uint8Array {
   return out;
 }
 
-async function hmac(secret: Uint8Array, data: Uint8Array): Promise<Uint8Array> {
+async function hmacOf(secret: Uint8Array, data: Uint8Array): Promise<Uint8Array> {
   const k = await subtle.importKey(
     'raw',
     secret as BufferSource,
@@ -139,7 +139,7 @@ export class SoftAuthenticator implements CredentialsApi {
     });
     const salt = (o as unknown as { extensions?: { prf?: { eval?: { first?: Uint8Array } } } })
       .extensions?.prf?.eval?.first;
-    const prf = salt && this.prf ? await hmac(key.prfSecret, salt) : null;
+    const prf = salt && this.prf ? await hmacOf(key.prfSecret, salt) : null;
     return {
       rawId: key.id.buffer,
       getClientExtensionResults: () => (prf ? { prf: { results: { first: prf.buffer } } } : {}),

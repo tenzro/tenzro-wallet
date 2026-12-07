@@ -4,7 +4,7 @@
  */
 
 import {
-  type HybridSigner,
+  type AccountSigner,
   type RpcClient,
   type TypedTransaction,
   TypedTxClient,
@@ -22,7 +22,7 @@ export function transfer(to: string, amount: bigint): TypedTransaction {
 /** Signs `tx` from the account with this device's passkey and submits it. */
 export async function sendFromAccount(
   rpc: RpcClient,
-  signer: HybridSigner,
+  signer: AccountSigner,
   account: string,
   tx: TypedTransaction,
 ): Promise<string> {

@@ -1,7 +1,6 @@
 import { expect, test } from '@playwright/test';
 
 import { addAuthenticator, fundConfirmed, rpc, watch } from './authenticator';
-import { finishSetup } from './helpers';
 
 test.describe('account', () => {
   test('the node answers for the chain the wallet was built for', async () => {
@@ -39,7 +38,6 @@ test.describe('account', () => {
     await page.reload();
     await expect(page.getByText('25 TNZO')).toBeVisible({ timeout: 60_000 });
     await page.screenshot({ path: info.outputPath('funded.png') });
-    await finishSetup(page);
     await page.getByRole('button', { name: 'Sign out on this device' }).click();
     // A fresh account has no keystore on chain until its first keystore change
     // (linking a device), so after signing out the passkey cannot be resolved yet.

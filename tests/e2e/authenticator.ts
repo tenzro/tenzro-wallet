@@ -93,7 +93,7 @@ import { expect } from '@playwright/test';
 /**
  * Funds `account` from the dev node's genesis-funded test account. The dev node
  * has no faucet; WALLET_E2E_FUND names a command taking `<address> <TNZO>`,
- * for example `ssh server3 /srv/walletdev-xxxx/fund.sh`.
+ * for example `ssh dev-host /path/fund.sh`.
  */
 export function fund(account: string, tnzo: string): void {
   const cmd = process.env.WALLET_E2E_FUND;

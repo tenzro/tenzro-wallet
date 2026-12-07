@@ -7,7 +7,7 @@ records its domain on chain, and no other provider is involved.
 An account is a smart account whose keystore on chain lists the passkeys that
 act for it. The wallet builds every change with the open SDK
 ([`tenzro-sdk`](https://github.com/tenzro/tenzro-network/tree/main/sdk/tenzro-ts-sdk));
-it holds no key and runs no server of its own. It is built for the Tenzro
+it holds no stored key and runs no server of its own. It is built for the Tenzro
 Network, chain id `13380` (`0x3444`).
 
 ## What it does
@@ -105,28 +105,45 @@ The wallet answers `{ protocol, type: 'response', id, result }` or
 never chooses the sending account, and every transaction is shown with its
 node-derived effects before the passkey signs.
 
-## Passkeys and the post-quantum key
+## Passkeys and the account keys
 
-An account's signatures carry two legs: the passkey's WebAuthn assertion
-(P-256) and an ML-DSA-65 signature. A browser has no ML-DSA hardware, so the
-wallet derives that key from the passkey itself with the WebAuthn **PRF
-extension**: the authenticator answers a fixed salt with a secret only that
-credential can produce, and the wallet derives the ML-DSA-65 key from it
-(HKDF-SHA-256). Nothing is stored; every device holding the passkey (a synced
-passkey included) derives the same key. A passkey or browser that cannot
-answer the PRF cannot create an account here, and the wallet says so in plain words.
+A passkey is a login and unlock factor; it signs nothing on Tenzro. An
+account's authority is its ML-DSA-65 key (with an SLH-DSA-SHAKE-192s key
+enrolled beside it, so every transaction carries both signatures). A browser
+has no ML-DSA hardware, so the wallet derives both keys from the passkey with
+the WebAuthn **PRF extension**, with the same derivation as the Tenzro node
+and CLI ([`packages/keys`](packages/keys), tested against the node's own
+vector):
 
-Supported: Chrome or Edge 116+, Safari 18+, Firefox 139+, with a platform passkey (Touch ID, Windows Hello, Android) or a FIDO2.1 security key that supports hmac-secret. The wallet reports the PRF answer; some passkey providers do not return it yet.
+1. `prf.eval.first = SHA-256("tenzro/device-key/prf-salt\0" || label)` with the
+   label `tenzro/account/owner` (a further account index appends `/<n>`);
+2. the 32-byte PRF output is the input keying material of HKDF-SHA-256 per
+   key kind, giving the FIPS 204 seed of the ML-DSA-65 key and the three
+   FIPS 205 seeds of the SLH-DSA key;
+3. the keys exist for one signature and are zero-filled after it. Nothing is
+   stored; every device holding the passkey (a synced passkey included)
+   derives the same keys.
+
+There is no seed phrase and no software fallback: a passkey that cannot answer
+the PRF cannot create an account here, and the wallet says so with the list
+below. Recovery is a second passkey linked to the account, guardians, or the
+one-time recovery code.
+
+Where the PRF is answered (checked December 2026): Apple Passwords (Safari 18+,
+iOS and macOS 15+), Google Password Manager (Chrome, Edge, Android), Windows
+Hello on Windows 11 25H2 with the February 2026 update (Chrome 147+, Firefox
+148+), YubiKey 5 series over USB, 1Password, Proton Pass, Enpass and Keeper.
+Not answered: roaming security keys on iOS, NFC keys on Android, Dashlane and
+NordPass passkeys.
 
 - **Relying party.** Passkeys are created on `NEXT_PUBLIC_WALLET_RP_ID` (the
   serving host by default; `wallet.tenzro.com` for the reference deployment).
   Each passkey records its relying party in the account's keystore. The
   network accepts an assertion whose origin is an `https://` page on that
   domain (or `localhost` for development).
-- **An account is on chain after its first keystore change.** Until then the
-  wallet keeps the passkey's public facts on the device; signing in on another
-  device needs the account to have made one change, which takes a balance (or
-  a sponsor).
+- **Enrolment registers the account.** Creating an account enrols both derived
+  keys and registers the identity; nothing needs to be paid first. Sending
+  needs a balance for the fee.
 - **Chain id.** `0.9` of the SDK binds the chain id into every keystore
   change digest and recovery-code claim. The wallet refuses endpoints that do
   not answer for `NEXT_PUBLIC_WALLET_CHAIN_ID` (default `13380`).

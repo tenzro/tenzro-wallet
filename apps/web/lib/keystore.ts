@@ -8,7 +8,7 @@
  */
 
 import {
-  type HybridSigner,
+  type AccountSigner,
   type KeystoreAnchor,
   KeystoreClient,
   type KeystoreCredential,
@@ -183,7 +183,7 @@ export function completesWith(update: KeystoreUpdate, publicKey: string, needed:
 export function approveUpdate(
   rpc: RpcClient,
   update: KeystoreUpdate,
-  signer: HybridSigner,
+  signer: AccountSigner,
 ): Promise<KeystoreUpdate> {
   return new KeystoreClient(rpc).approve(update, signer);
 }
@@ -204,7 +204,7 @@ export async function fingerprint(update: KeystoreUpdate): Promise<string> {
 /** How a complete change reaches the chain. */
 export interface Sender {
   /** Sent from the account by this device's passkey, which counts as its approval. */
-  fromAccount(update: KeystoreUpdate, signer: HybridSigner, account: string): Promise<string>;
+  fromAccount(update: KeystoreUpdate, signer: AccountSigner, account: string): Promise<string>;
   /** Paid by this provider's sponsor, for an account that holds nothing yet. */
   sponsored(update: KeystoreUpdate): Promise<string>;
 }
@@ -247,12 +247,12 @@ export async function sendChange(
   rpc: RpcClient,
   sender: Sender,
   wallet: Wallet,
-  signer: HybridSigner,
+  signer: AccountSigner,
   update: KeystoreUpdate,
   balance: bigint,
 ): Promise<string> {
   if (balance > 0n) return sender.fromAccount(update, signer, wallet.account);
-  const approved = hasApproved(update, toHex(signer.p256PublicKey()))
+  const approved = hasApproved(update, toHex(signer.mlDsaPublicKey()))
     ? update
     : await new KeystoreClient(rpc).approve(update, signer);
   return sender.sponsored(approved);
@@ -270,7 +270,7 @@ export async function change(
   rpc: RpcClient,
   sender: Sender,
   wallet: Wallet,
-  signer: HybridSigner,
+  signer: AccountSigner,
   op: KeystoreOp,
   balance: bigint,
   nowMs: number = Date.now(),
@@ -294,7 +294,7 @@ export async function coApprove(
   rpc: RpcClient,
   sender: Sender,
   wallet: Wallet,
-  signer: HybridSigner,
+  signer: AccountSigner,
   req: ChangeRequest,
   balance: bigint,
   nowMs: number = Date.now(),
@@ -303,7 +303,7 @@ export async function coApprove(
   if (!sameAccount(req.update.account, wallet.account)) {
     throw new Error('This request is for another account.');
   }
-  if (hasApproved(req.update, toHex(signer.p256PublicKey()))) {
+  if (hasApproved(req.update, toHex(signer.mlDsaPublicKey()))) {
     throw new Error('This passkey has already approved it. Open the request on another device.');
   }
   const client = new KeystoreClient(rpc);
@@ -351,7 +351,7 @@ export async function linkRequest(
   rpc: RpcClient,
   invite: Invite,
   credential: KeystoreCredential,
-  newPasskey: HybridSigner,
+  newPasskey: AccountSigner,
 ): Promise<string> {
   const client = new KeystoreClient(rpc);
   const update = await client.prepare(
@@ -381,7 +381,7 @@ export function decodeSigner(text: string): RecoverySigner {
   }
   if (
     typeof s?.public_key !== 'string' ||
-    !/^(0x)?[0-9a-fA-F]{128}$/.test(s.public_key) ||
+    !/^(0x)?[0-9a-fA-F]{3904}$/.test(s.public_key) ||
     !['recovery_key', 'email_verifier', 'device'].includes(s.role)
   ) {
     throw new Error('The guardian card is damaged.');
@@ -410,7 +410,7 @@ export async function recoveryRequest(
   rpc: RpcClient,
   account: string,
   credential: KeystoreCredential,
-  newPasskey: HybridSigner,
+  newPasskey: AccountSigner,
 ): Promise<ChangeRequest> {
   const client = new KeystoreClient(rpc);
   const update = await client.prepare(account, { start_recovery: { credential } });
@@ -424,13 +424,13 @@ export async function recoveryRequest(
 export async function approveRecovery(
   rpc: RpcClient,
   req: ChangeRequest,
-  signer: HybridSigner,
+  signer: AccountSigner,
 ): Promise<ChangeRequest> {
   if (req.kind !== 'recovery') throw new Error('This request is not a recovery.');
   const client = new KeystoreClient(rpc);
   const view = await client.getKeystore(req.update.account);
   const record = view.keystore;
-  const key = toHex(signer.p256PublicKey());
+  const key = toHex(signer.mlDsaPublicKey());
   if (!record?.recovery_signers.some((s) => sameId(s.public_key, key))) {
     throw new Error('This passkey is not a recovery signer of that account.');
   }
@@ -451,7 +451,7 @@ export async function openChange(
   rpc: RpcClient,
   account: string,
   op: KeystoreOp,
-  newPasskey?: HybridSigner,
+  newPasskey?: AccountSigner,
 ): Promise<ChangeRequest> {
   const client = new KeystoreClient(rpc);
   const update = await client.prepare(account, op);
@@ -465,7 +465,7 @@ export async function openChange(
 export async function relay(
   sender: Sender,
   req: ChangeRequest,
-  signer: HybridSigner,
+  signer: AccountSigner,
   ownAccount: string,
 ): Promise<string> {
   if (req.kind !== 'send') throw new Error('This change still needs approvals.');

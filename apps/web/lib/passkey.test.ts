@@ -1,23 +1,22 @@
 import { ml_dsa65 } from '@noble/post-quantum/ml-dsa.js';
-import {
-  ACCOUNT_OWNER_SIGNATURE_CONTEXT,
-  COMPOSITE_LABEL_MLDSA65_P256,
-  KeystoreClient,
-  compositeMessageRepresentative,
-  keystoreDigest,
-  passkeyChallenge,
-  webauthnChallengeOf,
-} from 'tenzro-sdk';
+import { LABEL_MLDSA65, PrfUnsupported, deriveAccountKeys } from '@tenzro/keys';
+import { messageRepresentative } from 'tenzro-sdk';
 import { describe, expect, it } from 'vitest';
 
-import { PasskeySigner, createPasskey, keystoreCredential } from './passkey';
-import { pqKeyFromPrf, prfSalt } from './pq';
-import { SoftAuthenticator, scriptedRpc, verifies } from './testing';
+import { fromHex, toHex } from './bytes';
+import {
+  PasskeySigner,
+  createPasskey,
+  keystoreCredential,
+  passkeyOf,
+  pickPasskey,
+  signerOfCreated,
+} from './passkey';
+import { SoftAuthenticator } from './testing';
 
 const RP = 'wallet.example';
 
-async function make(synced = false) {
-  const api = new SoftAuthenticator(synced);
+async function make(api = new SoftAuthenticator()) {
   const created = await createPasskey(
     { rpId: RP, rpName: 'Example', userName: 'alex', label: 'Laptop' },
     api,
@@ -26,102 +25,80 @@ async function make(synced = false) {
 }
 
 describe('passkey', () => {
-  it('creates a passkey and reads its facts from the registration', async () => {
-    const { created } = await make(true);
+  it('derives the account key from the PRF the passkey answers, and records only public facts', async () => {
+    const { api, created } = await make();
     expect(created.rpId).toBe(RP);
-    expect(created.publicKey).toMatch(/^[0-9a-f]{128}$/);
-    expect(created.credentialId).toMatch(/^[0-9a-f]{32}$/);
-    expect(created.aaguid).toBe('aa'.repeat(16));
-    expect(created.backupEligible).toBe(true);
-    expect(created.backupState).toBe(true);
-    const device = await make(false);
-    expect(device.created.backupEligible).toBe(false);
+    expect(created.publicKey).toHaveLength(1952 * 2);
+    expect(created.slhDsaPublicKey).toHaveLength(48 * 2);
+    const prf = created.prf.slice();
+    const keys = deriveAccountKeys(prf);
+    expect(toHex(keys.mlDsaPublicKey)).toBe(created.publicKey);
+    expect(api.keys).toHaveLength(1);
   });
 
   it('records the provider domain on the keystore credential and leaves timing to the chain', async () => {
     const { created } = await make();
     const c = keystoreCredential(created);
     expect(c.rp_id).toBe(RP);
+    expect(c.public_key).toBe(created.publicKey);
     expect(c.counts_as_root_from_ms).toBe(0);
     expect(c).not.toHaveProperty('added_at_ms');
+    expect(passkeyOf(c).publicKey).toBe(created.publicKey);
   });
 
-  it('signs the challenge the SDK derives, with a signature the key verifies', async () => {
+  it('re-derives the same key at every signature and signs ML-DSA-65 under the SDK representative', async () => {
     const { api, created } = await make();
-    const signer = new PasskeySigner(created, api);
-    const mPrime = await compositeMessageRepresentative(
-      ACCOUNT_OWNER_SIGNATURE_CONTEXT,
+    const { prf: _p, registrationAuthenticatorData: _a, ...passkey } = created;
+    const signer = new PasskeySigner(passkey, api, false);
+    const mPrime = await messageRepresentative(
+      new TextEncoder().encode('tenzro/tx'),
       new Uint8Array(32).fill(7),
     );
-    const [leg, pq] = await signer.signComposite(mPrime);
-    // The post-quantum leg: ML-DSA-65 over mPrime, by the key the passkey's PRF derives.
-    expect(pq).not.toBeNull();
-    expect(pq!.length).toBe(3309);
-    const again = (await api.get({
-      publicKey: {
-        challenge: new Uint8Array(32),
-        rpId: RP,
-        extensions: { prf: { eval: { first: prfSalt() } } },
-      } as unknown as PublicKeyCredentialRequestOptions,
-    })) as PublicKeyCredential;
-    const prf = (
-      again.getClientExtensionResults() as unknown as { prf: { results: { first: ArrayBuffer } } }
-    ).prf.results.first;
-    const key = await pqKeyFromPrf(new Uint8Array(prf));
-    expect(
-      ml_dsa65.verify(pq!, mPrime, key.publicKey, { context: COMPOSITE_LABEL_MLDSA65_P256 }),
-    ).toBe(true);
-    const a = api.assertions[0]!;
-    expect(a.challenge).toBe(await webauthnChallengeOf(mPrime));
-    expect(a.credentialId).toBe(created.credentialId);
-    expect(await verifies(created.publicKey, a)).toBe(true);
-    expect(leg.signature).toEqual(a.signature);
+    const a = await signer.signAccount(mPrime);
+    const b = await signer.signAccount(mPrime);
+    expect(a.slhDsa).toBeUndefined();
+    expect(a.mlDsa).toHaveLength(3309);
+    for (const legs of [a, b]) {
+      expect(
+        ml_dsa65.verify(legs.mlDsa, mPrime, fromHex(passkey.publicKey), { context: LABEL_MLDSA65 }),
+      ).toBe(true);
+    }
+    expect(api.assertions.length).toBe(3);
   });
 
-  it('refuses to make an account from a passkey that cannot derive the post-quantum key', async () => {
+  it('attaches the SLH-DSA leg only when the chain holds that key', async () => {
+    const { api, created } = await make();
+    const { prf: _p, registrationAuthenticatorData: _a, ...passkey } = created;
+    const m = new Uint8Array(40).fill(1);
+    expect((await new PasskeySigner(passkey, api, false).signAccount(m)).slhDsa).toBeUndefined();
+    expect((await new PasskeySigner(passkey, api, true).signAccount(m)).slhDsa).toHaveLength(16224);
+  });
+
+  it('signs with a created passkey without a second ceremony, from a copy of its PRF output', async () => {
+    const { created } = await make();
+    const signer = signerOfCreated(created, false);
+    await signer.signAccount(new Uint8Array(40));
+    await signer.signAccount(new Uint8Array(40));
+    expect(created.prf.some((b) => b !== 0)).toBe(true);
+  });
+
+  it('refuses a passkey that derives a different key than the account enrolled', async () => {
+    const { api, created } = await make();
+    const other = await make(api);
+    const { prf: _p, registrationAuthenticatorData: _a, ...passkey } = created;
+    const wrong = new PasskeySigner({ ...passkey, publicKey: other.created.publicKey }, api, false);
+    await expect(wrong.signAccount(new Uint8Array(40))).rejects.toThrow(/different key/);
+  });
+
+  it('refuses to create an account with a passkey that cannot answer the PRF', async () => {
     const api = new SoftAuthenticator(false, false);
-    const created = await createPasskey(
-      { rpId: RP, rpName: 'Wallet', userName: 'a', label: 'L' },
-      api,
-    );
-    const signer = new PasskeySigner({ ...created, pqPublicKey: 'ab'.repeat(1952) }, api);
-    await expect(signer.signComposite(new Uint8Array(32))).rejects.toThrow(/key derivation/);
+    await expect(
+      createPasskey({ rpId: RP, rpName: 'Example', userName: 'alex', label: 'Laptop' }, api),
+    ).rejects.toBeInstanceOf(PrfUnsupported);
   });
 
-  it('approves a keystore change over the digest every SDK computes', async () => {
+  it('picks a passkey on this device by its credential id', async () => {
     const { api, created } = await make();
-    const signer = new PasskeySigner(created, api);
-    const { rpc } = scriptedRpc({});
-    const update = {
-      chain_id: 13380,
-      account: `0x${'11'.repeat(20)}`,
-      anchor: null,
-      previous_commitment: `0x${'22'.repeat(32)}`,
-      op: 'cancel_recovery' as const,
-      approvals: [],
-      possession: null,
-    };
-    const approved = await new KeystoreClient(rpc).approve(update, signer);
-    expect(approved.approvals).toHaveLength(1);
-    expect(approved.approvals[0]!.public_key).toBe(created.publicKey);
-    expect(approved.approvals[0]!.signature.classical.form).toBe('web_authn');
-    const digest = await keystoreDigest(
-      update.chain_id,
-      update.account,
-      update.previous_commitment,
-      update.op,
-    );
-    expect(api.assertions[0]!.challenge).toBe(await passkeyChallenge(digest));
-  });
-
-  it('answers a custody challenge in the node form', async () => {
-    const { api, created } = await make();
-    const signer = new PasskeySigner(created, api);
-    const challenge = 'q2Fa7Pp5rL0x9mDkS3uVw1cHq2Fa7Pp5rL0x9mDkS3s';
-    const json = await signer.assertChallenge(challenge);
-    expect(api.assertions[0]!.challenge).toBe(challenge);
-    expect(Array.isArray(json.authenticator_data)).toBe(true);
-    expect(Array.isArray(json.client_data_json)).toBe(true);
-    expect(Array.isArray(json.signature)).toBe(true);
+    expect(await pickPasskey(RP, api)).toBe(created.credentialId);
   });
 });
