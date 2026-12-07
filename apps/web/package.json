@@ -11,6 +11,7 @@
   },
   "dependencies": {
     "@noble/post-quantum": "0.7.1",
+    "@tenzro/keys": "workspace:*",
     "@tenzro/ui": "workspace:*",
     "next": "16.3.6",
     "react": "19.2.5",

@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 
 import { addAuthenticator, watch } from './authenticator';
-import { createAccount, finishSetup, fundAccount } from './helpers';
+import { createAccount, fundAccount } from './helpers';
 
 test('turns the one-time recovery code on; the account then resolves from its passkey', async ({
   page,
@@ -16,7 +16,6 @@ test('turns the one-time recovery code on; the account then resolves from its pa
   await addAuthenticator(context, page);
   const account = await createAccount(page);
   await fundAccount(page, account, '25');
-  await finishSetup(page);
   await page.goto('/recovery');
   await page.getByRole('button', { name: 'Turn on', exact: true }).click();
   await expect(page.getByText('Save the code kit now')).toBeVisible();

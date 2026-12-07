@@ -39,6 +39,9 @@ importers:
       '@noble/post-quantum':
         specifier: 0.7.1
         version: 0.7.1
+      '@tenzro/keys':
+        specifier: workspace:*
+        version: link:../../packages/keys
       '@tenzro/ui':
         specifier: workspace:*
         version: link:../../packages/ui
@@ -125,6 +128,25 @@ importers:
       typescript:
         specifier: 5.7.3
         version: 5.7.3
+
+  packages/keys:
+    dependencies:
+      '@noble/hashes':
+        specifier: 2.4.0
+        version: 2.4.0
+      '@noble/post-quantum':
+        specifier: 0.7.1
+        version: 0.7.1
+    devDependencies:
+      '@types/node':
+        specifier: 22.10.5
+        version: 22.10.5
+      typescript:
+        specifier: 5.7.3
+        version: 5.7.3
+      vitest:
+        specifier: 4.1.5
+        version: 4.1.5(@types/node@22.10.5)(vite@8.3.6(@types/node@22.10.5)(esbuild@0.28.2)(jiti@2.7.0))
 
   packages/ui:
     dependencies:
@@ -1767,42 +1789,42 @@ packages:
     resolution: {integrity: sha512-wgAVj6nUWAolAu8YFvzT2cTBIElWHkjZwFYovF+xsqKsW2ADxM/X2opxj5NsF/qVccAOjRNe8X2IdPzMsWyHTg==}
 
   '@tenzro/agents@file:vendor/sdk/tenzro-agents-0.9.0.tgz':
-    resolution: {integrity: sha512-Fg9E+LoH+2amQa4spHd6fC6nPVIti959HdzE8TvE9M9CDmBZFJ9LXlbRaGE1P1pD9tiVSZkCoVeLgB0ayXHYoA==, tarball: file:vendor/sdk/tenzro-agents-0.9.0.tgz}
+    resolution: {integrity: sha512-JN4D6R5BvcSmzFTRyGJe6sZJzfPmLhB3TTCt/f4Tj9KWnIlFrLaog21PO2kRPVYE0j2TOej0VbQr5gGpNfNy6Q==, tarball: file:vendor/sdk/tenzro-agents-0.9.0.tgz}
     version: 0.9.0
     engines: {node: '>=18'}
 
   '@tenzro/bridge@file:vendor/sdk/tenzro-bridge-0.9.0.tgz':
-    resolution: {integrity: sha512-VWTqrXgi4mPZwTjbYS1ivkxH9WkIcMiKfkjyxTDZnVFyc2hVtWE4TfpiB59mRRVU/6dBjxuZi6rIKgm5naTBqg==, tarball: file:vendor/sdk/tenzro-bridge-0.9.0.tgz}
+    resolution: {integrity: sha512-qy4YESLZ6VdR1x9afX73/q83I7xCUZN41D3SEQyhY+3i+Q1/vqwk5ZGIXzL/fjuVW2n6YFxo7qxuF/+Bgf52iQ==, tarball: file:vendor/sdk/tenzro-bridge-0.9.0.tgz}
     version: 0.9.0
     engines: {node: '>=18'}
 
   '@tenzro/chain@file:vendor/sdk/tenzro-chain-0.9.0.tgz':
-    resolution: {integrity: sha512-IVeLVimxb1AP178FVcM55ETWX3wov04lzrOX78+NEZIDPJOYz56oiI4SmGUiAKpJGP6COGNNjtHyiw3LmakfnQ==, tarball: file:vendor/sdk/tenzro-chain-0.9.0.tgz}
+    resolution: {integrity: sha512-z3xORwfFXKUK8mkbFjvudYUieOBKBIWfhtNfEqre+sZ2rJR/OQU7/1AQCqdM3awJcfo91zZyhBKa1TR44YITUw==, tarball: file:vendor/sdk/tenzro-chain-0.9.0.tgz}
     version: 0.9.0
     engines: {node: '>=18'}
 
   '@tenzro/core@file:vendor/sdk/tenzro-core-0.9.0.tgz':
-    resolution: {integrity: sha512-LZmcTfnbTuhfiWZlG0bt2U71UUd6ThHINBDTE0l2WqmpqDmGdbqH6CDHriXZjra6CMA1n5Jv0LBmA3fG/EkVAA==, tarball: file:vendor/sdk/tenzro-core-0.9.0.tgz}
+    resolution: {integrity: sha512-XDdDCUBAhXeypzqduRy//nJzZ+OEuoQPgZMKsOK+asWqMsXm90xxxztWICIjSZIQ8Vyu2Jqnw6nYYsb+4PVuPg==, tarball: file:vendor/sdk/tenzro-core-0.9.0.tgz}
     version: 0.9.0
     engines: {node: '>=18'}
     peerDependencies:
-      '@tenzro/device-key': 0.1.0
+      '@tenzro/device-key': 0.2.2
     peerDependenciesMeta:
       '@tenzro/device-key':
         optional: true
 
   '@tenzro/inference@file:vendor/sdk/tenzro-inference-0.9.0.tgz':
-    resolution: {integrity: sha512-Tn2sul9sqvlE1HUl3zDL5N0zgteKlovTBX3p0Iq2CkVR/k8Z0GWTQfiivJGIHPVZ1RtBZNbVx3pm+3teYbYvJg==, tarball: file:vendor/sdk/tenzro-inference-0.9.0.tgz}
+    resolution: {integrity: sha512-CMDuYq4LvyNWTh3p2TEIV3nV3xAjXKEhi10ZtonUnQOclINq/79Y2Z4fL9yBoDQdODrrkWSe1LpycscWT6IUuA==, tarball: file:vendor/sdk/tenzro-inference-0.9.0.tgz}
     version: 0.9.0
     engines: {node: '>=18'}
 
   '@tenzro/payments@file:vendor/sdk/tenzro-payments-0.9.0.tgz':
-    resolution: {integrity: sha512-rHsLylKu4xk/ZGf8BHzDHdjrKWeyVWG2ZztCrlQg/Ks5p67pxfVqJ2tWjdQv5UzZ7GM9onsCmiT9PiafwqBGYw==, tarball: file:vendor/sdk/tenzro-payments-0.9.0.tgz}
+    resolution: {integrity: sha512-YS0Qb6wzUXwJNETMG2qXQq4mB0fI+JILM6Zoiv3/J3rQIalGd6inAo+fn7JpuxDU+rEig6ZeyhlWfRDIxPfL1A==, tarball: file:vendor/sdk/tenzro-payments-0.9.0.tgz}
     version: 0.9.0
     engines: {node: '>=18'}
 
   '@tenzro/settlement@file:vendor/sdk/tenzro-settlement-0.9.0.tgz':
-    resolution: {integrity: sha512-2aZrLViHvJIryMWkFLuHnGg5oG5lVts3DHPxHgUHfv7f1Easn5qR6tgdPAV5VRs8IhyIXtLWy31XYimPLVLi4w==, tarball: file:vendor/sdk/tenzro-settlement-0.9.0.tgz}
+    resolution: {integrity: sha512-/8cs15RtvwoydRSu7wEe3jGpB934fR7PeyhtpdQ8y12ys/dm1SxdzMzBBcRc6ben+rial7nKjSizDhe6N7hxIA==, tarball: file:vendor/sdk/tenzro-settlement-0.9.0.tgz}
     version: 0.9.0
     engines: {node: '>=18'}
 
@@ -2462,9 +2484,9 @@ packages:
     engines: {node: '>=6'}
 
   tenzro-sdk@file:vendor/sdk/tenzro-sdk-0.9.0.tgz:
-    resolution: {integrity: sha512-yLy1K44bWWcMzFkJDuoT6NTQproBEdYgMpswesrkdYrTg89bwlhuD9gMpqj2aWH8uuNrVyLURo9WLMQpMqHgbA==, tarball: file:vendor/sdk/tenzro-sdk-0.9.0.tgz}
+    resolution: {integrity: sha512-A9UyxyRSX7ThypS63iK7o3HH2eESKf0kFGxj21uzJQggETUCZX2FjLDfMJgzuhK+sNoX6bVvYBldivdVQZm0rA==, tarball: file:vendor/sdk/tenzro-sdk-0.9.0.tgz}
     version: 0.9.0
-    engines: {node: '>=18'}
+    engines: {node: '>=22'}
 
   thenify-all@1.6.0:
     resolution: {integrity: sha512-RNxQH/qI8/t3thXJDwcstUO4zeqo64+Uy/+sNVRBx4Xn2OX+OZ9oP+iJnNFqplFra2ZUVeKCSa2oVWi3T4uVmA==}

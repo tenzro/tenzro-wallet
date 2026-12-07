@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 
 import { addAuthenticator, untilKeystoreOnChain, watch } from './authenticator';
-import { createAccount, finishSetup, fundAccount, linkDevice, newDevice } from './helpers';
+import { createAccount, fundAccount, linkDevice, newDevice } from './helpers';
 
 test('links a second device with an invite and a request code; it waits before it counts', async ({
   page,
@@ -17,7 +17,6 @@ test('links a second device with an invite and a request code; it waits before i
   await addAuthenticator(context, page);
   const account = await createAccount(page);
   await fundAccount(page, account, '25');
-  await finishSetup(page);
   const b = await newDevice(browser);
   const code = await linkDevice(page, b.page);
   // The same request again is stale (the account's keystore moved on): once approved,

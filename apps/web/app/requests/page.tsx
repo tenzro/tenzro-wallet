@@ -102,7 +102,7 @@ function Review({ req }: { req: ChangeRequest }) {
         wallet.anchor ?? undefined,
       );
       const needed = approvalsNeeded(req.update.op, view, Date.now());
-      return completesWith(req.update, toHex(signerOf(wallet).p256PublicKey()), needed);
+      return completesWith(req.update, toHex(signerOf(wallet).mlDsaPublicKey()), needed);
     })()
       .then((c) => live && setCompletes(c))
       .catch(() => live && setCompletes(true));

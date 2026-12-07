@@ -1,4 +1,7 @@
+import { ml_dsa65 } from '@noble/post-quantum/ml-dsa.js';
+import { LABEL_MLDSA65 } from '@tenzro/keys';
 import {
+  ACCOUNT_OWNER_SIGNATURE_CONTEXT,
   KeystoreClient,
   type KeystoreCredential,
   type KeystoreOp,
@@ -7,11 +10,12 @@ import {
   type KeystoreView,
   RECOVERY_APPROVAL_SIGNATURE_CONTEXT,
   keystoreDigest,
-  passkeyChallenge,
+  messageRepresentative,
 } from 'tenzro-sdk';
 import { describe, expect, it, vi } from 'vitest';
 
 import type { Wallet } from './account';
+import { fromHex } from './bytes';
 import {
   type Sender,
   approvalsNeeded,
@@ -34,7 +38,19 @@ import {
   setRecoveryOp,
 } from './keystore';
 import { type Passkey, PasskeySigner, createPasskey, keystoreCredential } from './passkey';
-import { SoftAuthenticator, scriptedRpc, verifies } from './testing';
+import { SoftAuthenticator, scriptedRpc } from './testing';
+
+/** Whether the ML-DSA-65 leg of `sig` is `publicKey`'s signature over `digest` under `context`, as a node checks it. */
+async function mlDsaApproves(
+  publicKey: string,
+  sig: { ml_dsa: string } | null,
+  digest: Uint8Array,
+  context: Uint8Array = ACCOUNT_OWNER_SIGNATURE_CONTEXT,
+): Promise<boolean> {
+  if (!sig) return false;
+  const m = await messageRepresentative(context, digest);
+  return ml_dsa65.verify(fromHex(sig.ml_dsa), m, fromHex(publicKey), { context: LABEL_MLDSA65 });
+}
 
 const RP = 'wallet.example';
 const ACCOUNT = `0x${'ab'.repeat(20)}`;
@@ -43,7 +59,7 @@ const NOW = 1_800_000_000_000;
 
 async function device(label: string, api = new SoftAuthenticator()) {
   const c = await createPasskey({ rpId: RP, rpName: 'Example', userName: 'alex', label }, api);
-  const { registrationAuthenticatorData: _, ...passkey } = c;
+  const { registrationAuthenticatorData: _, prf: _prf, ...passkey } = c;
   return { passkey, api, signer: new PasskeySigner(passkey, api) };
 }
 
@@ -174,7 +190,10 @@ describe('sending changes', () => {
     const update = sponsored.mock.calls[0]![0];
     expect(update.approvals).toHaveLength(1);
     expect(update.approvals[0]!.public_key).toBe(a.passkey.publicKey);
-    expect(await verifies(a.passkey.publicKey, a.api.assertions[0]!)).toBe(true);
+    const digest = await keystoreDigest(13380, ACCOUNT, COMMITMENT, 'cancel_recovery');
+    expect(await mlDsaApproves(a.passkey.publicKey, update.approvals[0]!.signature, digest)).toBe(
+      true,
+    );
   });
 
   it("knows when this device's approval completes a request, and so must be checked before it is sent", async () => {
@@ -280,8 +299,7 @@ describe('linking a device', () => {
     expect(describeOp(req.update.op)).toContain('Phone');
     expect(req.update.possession).not.toBeNull();
     const digest = await keystoreDigest(13380, ACCOUNT, COMMITMENT, req.update.op);
-    expect(n.api.assertions[0]!.challenge).toBe(await passkeyChallenge(digest));
-    expect(await verifies(n.passkey.publicKey, n.api.assertions[0]!)).toBe(true);
+    expect(await mlDsaApproves(n.passkey.publicKey, req.update.possession, digest)).toBe(true);
 
     const { sender, fromAccount } = recordingSender();
     await coApprove(rpc, sender, walletOf(a.passkey), a.signer, req, 3n, NOW);
@@ -332,9 +350,14 @@ describe('recovery by guardians and hardware keys', () => {
     expect(twice.kind).toBe('send');
 
     const digest = await keystoreDigest(13380, ACCOUNT, COMMITMENT, started.update.op);
-    expect(g1.api.assertions[0]!.challenge).toBe(
-      await passkeyChallenge(digest, RECOVERY_APPROVAL_SIGNATURE_CONTEXT),
-    );
+    expect(
+      await mlDsaApproves(
+        g1.passkey.publicKey,
+        once.update.approvals[0]!.signature,
+        digest,
+        RECOVERY_APPROVAL_SIGNATURE_CONTEXT,
+      ),
+    ).toBe(true);
 
     const { sender, fromAccount } = recordingSender();
     const helper = `0x${'12'.repeat(20)}`;

@@ -10,7 +10,7 @@ import {
   AuthClient,
   type DelegatedAgent,
   type RpcClient,
-  passkeyRootApproval,
+  rootApproval,
 } from 'tenzro-sdk';
 
 import { type Wallet, authorize, signerOf } from './account';
@@ -119,14 +119,9 @@ export function delegate(
 
 export function revoke(rpc: RpcClient, wallet: Wallet, agentDid: string) {
   const signer = signerOf(wallet);
-  return new AuthClient(rpc).revokeIdentity(signer, wallet.account, agentDid, async (challenge) => {
-    const a = await signer.assertChallenge(challenge.webauthn_challenge);
-    return passkeyRootApproval(signer.p256PublicKey(), {
-      authenticatorData: Uint8Array.from(a.authenticator_data as number[]),
-      clientDataJSON: Uint8Array.from(a.client_data_json as number[]),
-      signature: Uint8Array.from(a.signature as number[]),
-    });
-  });
+  return new AuthClient(rpc).revokeIdentity(signer, wallet.account, agentDid, (challenge) =>
+    rootApproval(challenge, signer),
+  );
 }
 
 export interface AgentRecord {

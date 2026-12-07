@@ -2,7 +2,7 @@ import { createServer } from 'node:http';
 import { expect, test } from '@playwright/test';
 
 import { addAuthenticator } from './authenticator';
-import { createAccount, finishSetup, fundAccount } from './helpers';
+import { createAccount, fundAccount } from './helpers';
 
 /** A site on another origin asks the wallet to connect through the popup protocol. */
 test('a site connects through the wallet popup', async ({ page, context }, info) => {
@@ -14,7 +14,6 @@ test('a site connects through the wallet popup', async ({ page, context }, info)
   await addAuthenticator(context, page);
   const account = await createAccount(page);
   await fundAccount(page, account, '25');
-  await finishSetup(page);
   const site = createServer((_req, res) => {
     res.setHeader('content-type', 'text/html');
     res.end(`<!doctype html><title>site</title><button id=go>go</button><pre id=out></pre><script>
