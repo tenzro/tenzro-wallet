@@ -1,7 +1,9 @@
 'use client';
 
 import { Button, Card, CardContent, CardDescription, CardHeader, CardTitle, cn } from '@tenzro/ui';
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
+
+import { readable } from '@/lib/readable';
 
 export function Section({
   title,
@@ -116,7 +118,11 @@ export function Mono({ children }: { children: React.ReactNode }) {
 export function useAction() {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const running = useRef(false);
   const run = useCallback(async <T,>(fn: () => Promise<T>): Promise<T | undefined> => {
+    // A second press while one is running does nothing.
+    if (running.current) return undefined;
+    running.current = true;
     setPending(true);
     setError(null);
     try {
@@ -125,15 +131,9 @@ export function useAction() {
       setError(readable(e));
       return undefined;
     } finally {
+      running.current = false;
       setPending(false);
     }
   }, []);
   return { pending, error, setError, run };
-}
-
-export function readable(e: unknown): string {
-  if (e instanceof DOMException && e.name === 'NotAllowedError') {
-    return 'The passkey prompt was closed.';
-  }
-  return e instanceof Error ? e.message : String(e);
 }
