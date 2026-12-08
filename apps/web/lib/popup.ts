@@ -30,7 +30,7 @@ export interface PopupError {
 }
 
 export const USER_REJECTED: PopupError = { code: 4001, message: 'The person declined.' };
-export const UNSUPPORTED: PopupError = { code: 4200, message: 'The wallet does not offer this.' };
+export const UNSUPPORTED: PopupError = { code: 4200, message: 'The Tenzro wallet cannot do this yet. Nothing was signed.' };
 
 /** Devices are linked in the wallet itself, never at a site's request. */
 export const LINK_DEVICE_HERE: PopupError = {
