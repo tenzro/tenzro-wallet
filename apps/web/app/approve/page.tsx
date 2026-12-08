@@ -7,13 +7,17 @@ import type { TypedTransaction } from 'tenzro-sdk';
 import { Effects } from '@/components/effects';
 import { Mono, Notice, Section, useAction } from '@/components/ui';
 import { useWallet } from '@/components/wallet-context';
-import { signerOf } from '@/lib/account';
+import { Welcome } from '@/components/welcome';
+import { addWallet, proveOwnership, signerOf } from '@/lib/account';
 import {
   POPUP_PROTOCOL,
   type PopupError,
   type PopupRequest,
   USER_REJECTED,
+  proofMessage,
+  readChallenge,
   readRequest,
+  readSalt,
   readTransaction,
   response,
 } from '@/lib/popup';
@@ -61,12 +65,13 @@ export default function Approve() {
       }
       let tx: TypedTransaction | null = null;
       let problem: string | null = null;
-      if (read.request.method === 'tenzro_sendTransaction') {
-        try {
-          tx = readTransaction(read.request.params);
-        } catch (e) {
-          problem = (e as Error).message;
-        }
+      try {
+        const { method, params } = read.request;
+        if (method === 'tenzro_sendTransaction') tx = readTransaction(params);
+        else if (method === 'tenzro_connect') readChallenge(params);
+        else if (method === 'tenzro_addWallet') readSalt(params);
+      } catch (e) {
+        problem = (e as Error).message;
       }
       setPending({ request: read.request, origin: event.origin, tx, problem });
     };
@@ -76,36 +81,61 @@ export default function Approve() {
   }, []);
 
   if (!opener.current && typeof window !== 'undefined' && !window.opener) {
-    return <Notice>This page opens from a site that asks for your wallet.</Notice>;
+    return (
+      <Notice>
+        This window is where another site asks this wallet to approve something, and no site is
+        asking now. Close it and press the button on that site again, or{' '}
+        <a className="underline" href="/">
+          open your wallet
+        </a>
+        .
+      </Notice>
+    );
   }
   if (!pending) return <Notice>Waiting for the site.</Notice>;
-  if (!wallet || !net) {
+  if (!net) return <Notice>Reaching the network.</Notice>;
+  if (!wallet) {
     return (
-      <Notice tone="warning">
-        Open this wallet in a tab and sign in or create your account first, then try again from{' '}
-        {pending.origin}.
-      </Notice>
+      <>
+        <Notice>
+          <Mono>{pending.origin}</Mono> is asking for your wallet, and this browser has none signed
+          in. Create your account or sign in below; the request continues here.
+        </Notice>
+        <Welcome inPopup />
+        <Button variant="ghost" onClick={() => answer({ error: USER_REJECTED })}>
+          Decline
+        </Button>
+      </>
     );
   }
 
   const { request, origin } = pending;
+  const connect = request.method === 'tenzro_connect';
+  const adding = request.method === 'tenzro_addWallet';
+  const challenge = connect && !pending.problem ? readChallenge(request.params) : null;
 
   return (
     <Section
-      title={request.method === 'tenzro_connect' ? 'Connect' : 'Approve a transaction'}
+      title={connect ? 'Connect' : adding ? 'Add a wallet' : 'Approve a transaction'}
       description={
         <>
           Requested by <Mono>{origin}</Mono>
         </>
       }
     >
-      {request.method === 'tenzro_connect' ? (
-        <p className="text-sm">
-          The site will see your account <Mono>{wallet.account}</Mono> and identity. It cannot move
-          anything without asking you here.
-        </p>
-      ) : pending.problem ? (
+      {pending.problem ? (
         <Notice tone="danger">{pending.problem}</Notice>
+      ) : connect ? (
+        <p className="text-sm">
+          The site will see your account <Mono>{wallet.account}</Mono> and identity.
+          {challenge ? ' Your passkey signs a one-time code to prove they are yours.' : ''} It cannot
+          move anything without asking you here.
+        </p>
+      ) : adding ? (
+        <p className="text-sm">
+          A further wallet under your identity <Mono>{wallet.did}</Mono>, with the same passkey. The
+          site will see its address.
+        </p>
       ) : pending.tx ? (
         <Effects net={net} tx={pending.tx} from={wallet.account} onReady={setEffectsOk} />
       ) : null}
@@ -113,11 +143,21 @@ export default function Approve() {
       <div className="flex gap-2">
         <Button
           pending={action.pending}
-          disabled={request.method === 'tenzro_sendTransaction' && (!pending.tx || !effectsOk)}
+          disabled={
+            !!pending.problem ||
+            (request.method === 'tenzro_sendTransaction' && (!pending.tx || !effectsOk))
+          }
           onClick={() =>
             action.run(async () => {
-              if (request.method === 'tenzro_connect') {
-                answer({ result: { account: wallet.account, did: wallet.did } });
+              if (connect) {
+                const proof = challenge
+                  ? await proveOwnership(wallet, proofMessage(origin, challenge))
+                  : undefined;
+                answer({
+                  result: { account: wallet.account, did: wallet.did, ...(proof && { proof }) },
+                });
+              } else if (adding) {
+                answer({ result: await addWallet(net.rpc, wallet, readSalt(request.params)) });
               } else if (pending.tx) {
                 const hash = await sendFromAccount(
                   net.rpc,
@@ -130,7 +170,7 @@ export default function Approve() {
             })
           }
         >
-          {request.method === 'tenzro_connect' ? 'Connect' : 'Approve with passkey'}
+          {connect && !challenge ? 'Connect' : 'Approve with passkey'}
         </Button>
         <Button variant="ghost" onClick={() => answer({ error: USER_REJECTED })}>
           Decline

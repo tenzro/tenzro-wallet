@@ -6,9 +6,8 @@ import { useEffect, useState } from 'react';
 
 import { CodeBox, Field, Mono, Notice, Section, useAction } from '@/components/ui';
 import { useWallet } from '@/components/wallet-context';
-import { createAccount, signIn, signerOf } from '@/lib/account';
-import { WALLET_NAME, rpId } from '@/lib/config';
-import { deviceLabel } from '@/lib/device';
+import { Welcome } from '@/components/welcome';
+import { signerOf } from '@/lib/account';
 import { type Activity, recentActivity } from '@/lib/history';
 import { roots } from '@/lib/keystore';
 
@@ -16,71 +15,6 @@ export default function Home() {
   const { ready, wallet } = useWallet();
   if (!ready) return null;
   return wallet ? <Account /> : <Welcome />;
-}
-
-function Welcome() {
-  const { net, netError, setWallet } = useWallet();
-  const [name, setName] = useState('');
-  const create = useAction();
-  const enter = useAction();
-
-  return (
-    <>
-      <Section
-        title="Create your account"
-        description="One passkey on this device is all it takes. There is no seed phrase and nothing to write down."
-      >
-        <Field label="Your name" hint="Shown on the passkey prompt. It stays on your device.">
-          <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="Alex" />
-        </Field>
-        {create.error ? <Notice tone="danger">{create.error}</Notice> : null}
-        <Button
-          width="full"
-          pending={create.pending}
-          disabled={!net || !name.trim()}
-          onClick={() =>
-            create.run(async () => {
-              if (!net) return;
-              const w = await createAccount(net.rpc, net.second, {
-                rpId: rpId(),
-                rpName: WALLET_NAME,
-                name: name.trim(),
-                deviceLabel: deviceLabel(),
-              });
-              setWallet(w);
-            })
-          }
-        >
-          Create with a passkey
-        </Button>
-      </Section>
-      <Section title="Already have an account?">
-        {enter.error ? <Notice tone="danger">{enter.error}</Notice> : null}
-        <div className="flex flex-wrap gap-2">
-          <Button
-            variant="secondary"
-            pending={enter.pending}
-            disabled={!net}
-            onClick={() =>
-              enter.run(async () => {
-                if (!net) return;
-                setWallet(await signIn(net.rpc, rpId()));
-              })
-            }
-          >
-            Sign in with a passkey
-          </Button>
-          <Button asChild variant="ghost">
-            <Link href="/devices#join">Add this device to my account</Link>
-          </Button>
-          <Button asChild variant="ghost">
-            <Link href="/recover">I lost my devices</Link>
-          </Button>
-        </div>
-      </Section>
-      {netError ? <Notice tone="danger">{netError}</Notice> : null}
-    </>
-  );
 }
 
 function Account() {
