@@ -31,7 +31,7 @@ export function Welcome({ inPopup = false }: { inPopup?: boolean }) {
         <Button
           width="full"
           pending={create.pending}
-          disabled={!net || !name.trim()}
+          disabled={!net || !name.trim() || enter.pending}
           onClick={() =>
             create.run(async () => {
               if (!net) return;
@@ -47,6 +47,11 @@ export function Welcome({ inPopup = false }: { inPopup?: boolean }) {
         >
           Create with a passkey
         </Button>
+        {create.pending ? (
+          <p role="status" className="text-sm">
+            Creating your wallet. This can take a minute or more. Keep this tab open.
+          </p>
+        ) : null}
       </Section>
       <Section title="Already have an account?">
         {enter.error ? <Notice tone="danger">{enter.error}</Notice> : null}
@@ -54,7 +59,7 @@ export function Welcome({ inPopup = false }: { inPopup?: boolean }) {
           <Button
             variant="secondary"
             pending={enter.pending}
-            disabled={!net}
+            disabled={!net || create.pending}
             onClick={() =>
               enter.run(async () => {
                 if (!net) return;

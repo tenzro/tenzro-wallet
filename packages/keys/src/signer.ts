@@ -1,10 +1,5 @@
-import {
-  ACCOUNT_KEY_LABEL,
-  type AccountKeys,
-  deriveAccountKeys,
-  signLegs,
-  wipeKeys,
-} from './derive';
+import { compute } from './compute';
+import { ACCOUNT_KEY_LABEL } from './derive';
 
 /** The signing legs of an account signature (structurally the SDK's `AccountSignatureLegs`). */
 export interface Legs {
@@ -41,25 +36,16 @@ export class PrfAccountSigner {
 
   async signAccount(mPrime: Uint8Array): Promise<Legs> {
     const prf = await this.unlock();
-    let keys: AccountKeys | null = null;
     try {
-      keys = deriveAccountKeys(prf, this.opts.label ?? ACCOUNT_KEY_LABEL);
-      if (!same(keys.mlDsaPublicKey, this.mlDsaKey)) {
-        throw new Error(
-          'This passkey derived a different key than the account enrolled. Use the device or security key that holds it.',
-        );
-      }
-      return signLegs(keys, mPrime, this.opts.slhDsa ?? false);
+      return await compute().sign({
+        prf,
+        label: this.opts.label ?? ACCOUNT_KEY_LABEL,
+        mlDsaKey: this.mlDsaKey,
+        mPrime,
+        slhDsa: this.opts.slhDsa ?? false,
+      });
     } finally {
       prf.fill(0);
-      if (keys) wipeKeys(keys);
     }
   }
-}
-
-function same(a: Uint8Array, b: Uint8Array): boolean {
-  if (a.length !== b.length) return false;
-  let d = 0;
-  for (let i = 0; i < a.length; i++) d |= (a[i] ?? 0) ^ (b[i] ?? 0);
-  return d === 0;
 }

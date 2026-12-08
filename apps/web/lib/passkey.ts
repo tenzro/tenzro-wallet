@@ -11,10 +11,9 @@ import {
   ACCOUNT_KEY_LABEL,
   type CredentialsApi,
   PrfAccountSigner,
-  deriveAccountKeys,
+  compute,
   evaluatePrf,
   registerWithPrf,
-  wipeKeys,
 } from '@tenzro/keys';
 import { type KeystoreCredential, registrationFacts } from 'tenzro-sdk';
 
@@ -63,49 +62,69 @@ export interface CreateOptions {
   readonly securityKey?: boolean;
 }
 
+/**
+ * A passkey the person made whose account is not finished yet: public data
+ * only. A further try continues with it instead of making a second passkey.
+ */
+export interface UnfinishedPasskey {
+  readonly rpId: string;
+  readonly userName: string;
+  readonly credentialId: Uint8Array;
+  readonly authenticatorData: Uint8Array;
+}
+
 export async function createPasskey(
   opts: CreateOptions,
   api: CredentialsApi = browserCredentials(),
+  unfinished: { current: UnfinishedPasskey | null } = { current: null },
 ): Promise<CreatedPasskey> {
-  const userId = crypto.getRandomValues(new Uint8Array(16));
-  const { credential, prf: atCreate } = await registerWithPrf(api, {
-    rp: { id: opts.rpId, name: opts.rpName },
-    user: { id: userId, name: opts.userName, displayName: opts.userName },
-    challenge: crypto.getRandomValues(new Uint8Array(32)),
-    pubKeyCredParams: [
-      { type: 'public-key', alg: -7 },
-      { type: 'public-key', alg: -8 },
-    ],
-    authenticatorSelection: {
-      residentKey: 'required',
-      userVerification: 'required',
-      ...(opts.securityKey ? { authenticatorAttachment: 'cross-platform' as const } : {}),
-    },
-    attestation: 'none',
-  });
-  const response = credential.response as AuthenticatorAttestationResponse;
-  const authenticatorData = new Uint8Array(response.getAuthenticatorData());
-  const facts = registrationFacts(authenticatorData);
+  let held = unfinished.current;
+  let atCreate: Uint8Array | null = null;
+  if (!held || held.rpId !== opts.rpId || held.userName !== opts.userName) {
+    const userId = crypto.getRandomValues(new Uint8Array(16));
+    const registered = await registerWithPrf(api, {
+      rp: { id: opts.rpId, name: opts.rpName },
+      user: { id: userId, name: opts.userName, displayName: opts.userName },
+      challenge: crypto.getRandomValues(new Uint8Array(32)),
+      pubKeyCredParams: [
+        { type: 'public-key', alg: -7 },
+        { type: 'public-key', alg: -8 },
+      ],
+      authenticatorSelection: {
+        residentKey: 'required',
+        userVerification: 'required',
+        ...(opts.securityKey ? { authenticatorAttachment: 'cross-platform' as const } : {}),
+      },
+      attestation: 'none',
+    });
+    const response = registered.credential.response as AuthenticatorAttestationResponse;
+    atCreate = registered.prf;
+    held = {
+      rpId: opts.rpId,
+      userName: opts.userName,
+      credentialId: new Uint8Array(registered.credential.rawId),
+      authenticatorData: new Uint8Array(response.getAuthenticatorData()),
+    };
+    unfinished.current = held;
+  }
+  const facts = registrationFacts(held.authenticatorData);
   // Most authenticators answer the PRF only at an assertion: ask once more.
   const prf =
     atCreate ??
-    (await evaluatePrf(api, { rpId: opts.rpId, credentialId: new Uint8Array(credential.rawId) }))
-      .prf;
-  const keys = deriveAccountKeys(prf, ACCOUNT_KEY_LABEL);
-  const created: CreatedPasskey = {
+    (await evaluatePrf(api, { rpId: opts.rpId, credentialId: held.credentialId })).prf;
+  const keys = await compute().publicKeys(prf, ACCOUNT_KEY_LABEL);
+  return {
     rpId: opts.rpId,
-    credentialId: toHex(credential.rawId),
+    credentialId: toHex(held.credentialId),
     publicKey: toHex(keys.mlDsaPublicKey),
     slhDsaPublicKey: toHex(keys.slhDsaPublicKey),
     aaguid: facts.aaguid,
     backupEligible: facts.backupEligible,
     backupState: facts.backupState,
     label: opts.label,
-    registrationAuthenticatorData: authenticatorData,
+    registrationAuthenticatorData: held.authenticatorData,
     prf,
   };
-  wipeKeys(keys);
-  return created;
 }
 
 /** The keystore entry for `passkey`. The chain sets its timing fields. */
@@ -191,11 +210,9 @@ export async function slhDsaKeyOf(
     rpId: passkey.rpId,
     credentialId: fromHex(passkey.credentialId),
   });
-  const keys = deriveAccountKeys(prf, ACCOUNT_KEY_LABEL);
   try {
-    return toHex(keys.slhDsaPublicKey);
+    return toHex((await compute().publicKeys(prf, ACCOUNT_KEY_LABEL)).slhDsaPublicKey);
   } finally {
     prf.fill(0);
-    wipeKeys(keys);
   }
 }

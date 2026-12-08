@@ -11,6 +11,7 @@ import {
   type KeystoreAnchor,
   KeystoreClient,
   PasskeyRpcClient,
+  RpcCallError,
   type RpcClient,
   accountSignatureJson,
   messageRepresentative,
@@ -22,6 +23,7 @@ import {
   type CredentialsApi,
   type Passkey,
   PasskeySigner,
+  type UnfinishedPasskey,
   browserCredentials,
   createPasskey,
   passkeyOf,
@@ -207,6 +209,9 @@ interface IdentityStep {
   registration_statement_hex?: string | null;
 }
 
+/** The passkey of a creation that stopped part way, per page. */
+const unfinished = new WeakMap<CredentialsApi, { current: UnfinishedPasskey | null }>();
+
 /**
  * One tap: the passkey is created, its keys prove possession of themselves
  * to the node, and the node answers the identity and account it derives. A
@@ -219,17 +224,31 @@ export async function createAccount(
   opts: CreateAccountOptions,
 ): Promise<Wallet> {
   const api = opts.api ?? browserCredentials();
-  const created = await createPasskey(
-    { rpId: opts.rpId, rpName: opts.rpName, userName: opts.name, label: opts.deviceLabel },
-    api,
-  );
-  const { enrolled, passkey } = await enrollPasskey(rpc, created, opts.name);
+  const held = unfinished.get(api) ?? { current: null };
+  unfinished.set(api, held);
+  let made: Awaited<ReturnType<typeof enrollPasskey>>;
+  let created: CreatedPasskey;
+  try {
+    created = await createPasskey(
+      { rpId: opts.rpId, rpName: opts.rpName, userName: opts.name, label: opts.deviceLabel },
+      api,
+      held,
+    );
+    made = await enrollPasskey(rpc, created, opts.name);
+  } catch (e) {
+    // A slow or unreachable network keeps the passkey for the next try. One the
+    // node refuses, or that cannot answer the PRF, is not tried again.
+    if (e instanceof RpcCallError || (e as Error).name === 'PrfUnsupported') held.current = null;
+    throw e;
+  }
+  const { enrolled, passkey } = made;
   const anchor = enrolled.anchor;
   const check = new KeystoreClient(second ?? rpc);
   const view = await check.getKeystore(enrolled.smart_account_address, anchor ?? undefined);
   if (sameAccount(view.account, enrolled.smart_account_address) === false) {
     throw new Error('Two nodes derived different accounts for this passkey.');
   }
+  held.current = null;
   return {
     account: enrolled.smart_account_address,
     did: enrolled.did,
