@@ -151,7 +151,7 @@ export default function Approve() {
             action.run(async () => {
               if (connect) {
                 const proof = challenge
-                  ? await proveOwnership(wallet, proofMessage(origin, challenge))
+                  ? await proveOwnership(net.rpc, wallet, proofMessage(origin, challenge))
                   : undefined;
                 answer({
                   result: { account: wallet.account, did: wallet.did, ...(proof && { proof }) },

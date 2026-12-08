@@ -46,6 +46,7 @@ export interface Wallet {
 }
 
 const STORE_KEY = 'wallet';
+const LAST_KEY = 'wallet.signed-out';
 
 /** Where the wallet keeps its public data; tests pass a map. */
 export interface WalletStore {
@@ -72,11 +73,26 @@ export function loadWallet(s: WalletStore | null = store()): Wallet | null {
   }
 }
 
+/** The wallet last signed out on this device. */
+export function signedOutWallet(s: WalletStore | null = store()): Wallet | null {
+  try {
+    return JSON.parse(s?.getItem(LAST_KEY) ?? 'null') as Wallet | null;
+  } catch {
+    return null;
+  }
+}
+
 export function saveWallet(wallet: Wallet, s: WalletStore | null = store()): void {
   s?.setItem(STORE_KEY, JSON.stringify(wallet));
 }
 
+/**
+ * Signing out keeps the public record aside: until the account's keystore is on
+ * chain, it is the only way the same passkey signs in here again.
+ */
 export function forgetWallet(s: WalletStore | null = store()): void {
+  const raw = s?.getItem(STORE_KEY);
+  if (raw) s?.setItem(LAST_KEY, raw);
   s?.removeItem(STORE_KEY);
 }
 
@@ -246,7 +262,7 @@ export async function signIn(
   const { accounts } = await keystores.resolveCredential(credentialId, rpId);
   const account = accounts[0];
   if (!account) {
-    const local = loadWallet();
+    const local = loadWallet() ?? signedOutWallet();
     if (local && local.passkey.credentialId === credentialId) return local;
     throw new Error(
       'No account on the network links this passkey yet. Open the wallet on the device that created it.',
@@ -270,22 +286,39 @@ export async function signIn(
 /** Context of a signed message, as `tenzro_verifySignature` checks it. */
 const SIGNED_MESSAGE_CONTEXT = new TextEncoder().encode('tenzro/signed-message');
 
-/** Proof to one site that the person holds this account's key. Public data and one signature. */
+/**
+ * Proof to one site that the person holds this account's key. Public data and
+ * one signature. The node wants the SLH-DSA leg exactly when it holds that key,
+ * so the proof is signed without it and signed again only if the node says so.
+ */
 export async function proveOwnership(
+  rpc: RpcClient,
   wallet: Wallet,
   message: Uint8Array,
-  signer: AccountSigner = signerOf(wallet),
+  api: CredentialsApi = browserCredentials(),
 ) {
-  const legs = await signer.signAccount(
-    await messageRepresentative(SIGNED_MESSAGE_CONTEXT, message),
+  const representative = await messageRepresentative(SIGNED_MESSAGE_CONTEXT, message);
+  const sign = async (slhDsa: boolean) =>
+    accountSignatureJson(
+      await new PasskeySigner(wallet.passkey, api, slhDsa).signAccount(representative),
+    );
+  let signature = await sign(false);
+  const check = await rpc.call<{ valid: boolean; slh_dsa_enrolled?: boolean }>(
+    'tenzro_verifySignature',
+    {
+      public_key: wallet.passkey.publicKey,
+      message_hex: toHex(message),
+      signature,
+    },
   );
+  if (!check.valid && check.slh_dsa_enrolled) signature = await sign(true);
   return {
     account: wallet.account,
     did: wallet.did,
     publicKey: wallet.passkey.publicKey,
     credentialId: wallet.passkey.credentialId,
     rpId: wallet.passkey.rpId,
-    signature: accountSignatureJson(legs),
+    signature,
     anchor: wallet.anchor,
   };
 }
