@@ -1,33 +1,26 @@
 'use client';
 
-import { Badge, Button, Input } from '@tenzro/ui';
+import { Badge, Button } from '@tenzro/ui';
 import { useEffect, useState } from 'react';
-import { KeystoreClient } from 'tenzro-sdk';
 
+import { AddDevice } from '@/components/add-device';
 import { ChangePanel } from '@/components/change-panel';
-import { CodeBox, Field, Notice, Section, useAction } from '@/components/ui';
+import { Notice, Section } from '@/components/ui';
 import { useWallet } from '@/components/wallet-context';
-import { WALLET_NAME, rpId } from '@/lib/config';
-import { deviceLabel } from '@/lib/device';
-import { type Invite, decodeInvite, encodeInvite, isWaiting, linkRequest } from '@/lib/keystore';
-import {
-  type CreatedPasskey,
-  type Passkey,
-  createPasskey,
-  keystoreCredential,
-  signerOfCreated,
-} from '@/lib/passkey';
+import { isWaiting } from '@/lib/keystore';
 import { remaining } from '@/lib/waits';
 
 export default function Devices() {
-  const { wallet } = useWallet();
-  const [joining, setJoining] = useState(false);
-  useEffect(() => setJoining(window.location.hash === '#join'), []);
-  if (!wallet || joining) return <Join />;
+  const { wallet, ready } = useWallet();
+  useEffect(() => {
+    // Earlier links to this page for a new device.
+    if (window.location.hash === '#join' || (ready && !wallet)) window.location.replace('/pair');
+  }, [ready, wallet]);
+  if (!wallet) return null;
   return (
     <>
+      <AddDevice />
       <DeviceList />
-      <LinkDevice />
       <Policy />
     </>
   );
@@ -97,38 +90,6 @@ function DeviceList() {
   );
 }
 
-function LinkDevice() {
-  const { wallet } = useWallet();
-  const [invite, setInvite] = useState<string | null>(null);
-  if (!wallet) return null;
-  return (
-    <Section
-      title="Link another device"
-      description="Use a device of your own, ideally one that does not share this device’s passkey sync account."
-    >
-      <ol className="list-decimal space-y-1 pl-5 text-sm">
-        <li>Show the invite below and copy it to the new device.</li>
-        <li>
-          On the new device, open this wallet, choose “Add this device to my account”, and paste it.
-        </li>
-        <li>Bring the request code it shows back here, under Requests, and approve it.</li>
-      </ol>
-      {invite ? (
-        <CodeBox code={invite} />
-      ) : (
-        <Button
-          variant="secondary"
-          onClick={() =>
-            setInvite(encodeInvite({ account: wallet.account, anchor: wallet.anchor }))
-          }
-        >
-          Show invite
-        </Button>
-      )}
-    </Section>
-  );
-}
-
 function Policy() {
   const { view } = useWallet();
   const [open, setOpen] = useState(false);
@@ -153,108 +114,6 @@ function Policy() {
           {policy === 'two_credentials' ? 'Turn off' : 'Turn on'}
         </Button>
       )}
-    </Section>
-  );
-}
-
-/** On a new device: join an account with an invite from one of its devices. */
-function Join() {
-  const { net, setWallet } = useWallet();
-  const [inviteText, setInviteText] = useState('');
-  const [request, setRequest] = useState<{
-    code: string;
-    account: string;
-    passkey: Passkey;
-  } | null>(null);
-  const { pending, error, setError, run } = useAction();
-
-  /** Asks the account to link the new passkey: its key proves possession of itself. */
-  async function finish(created: CreatedPasskey, invite: Invite) {
-    if (!net) return;
-    try {
-      const { prf: _prf, registrationAuthenticatorData: _auth, ...passkey } = created;
-      const code = await linkRequest(
-        net.rpc,
-        invite,
-        keystoreCredential(passkey),
-        signerOfCreated(created, false),
-      );
-      setRequest({ code, account: invite.account, passkey });
-    } finally {
-      created.prf.fill(0);
-    }
-  }
-
-  if (request) {
-    return (
-      <Section
-        title="Approve on your other device"
-        description="Paste this request code into Requests on a device already on the account. Then come back here."
-      >
-        <CodeBox code={request.code} />
-        {error ? <Notice tone="danger">{error}</Notice> : null}
-        <Button
-          pending={pending}
-          onClick={() =>
-            run(async () => {
-              if (!net) return;
-              const view = await new KeystoreClient(net.rpc).getKeystore(request.account);
-              const linked = view.keystore?.credentials.some(
-                (c) => c.credential_id.replace(/^0x/, '') === request.passkey.credentialId,
-              );
-              if (!view.on_chain || !view.keystore || !linked) {
-                setError('Not linked yet. Approve the request on your other device first.');
-                return;
-              }
-              setWallet({
-                account: request.account,
-                did: view.keystore.owner_did,
-                passkey: request.passkey,
-                anchor: null,
-              });
-              window.location.hash = '';
-              window.location.reload();
-            })
-          }
-        >
-          It is approved
-        </Button>
-      </Section>
-    );
-  }
-
-  return (
-    <Section
-      title="Add this device to your account"
-      description="This device makes its own passkey. Nothing secret moves between devices."
-    >
-      <Field label="Invite from your other device">
-        <Input
-          value={inviteText}
-          onChange={(e) => setInviteText(e.target.value)}
-          placeholder="tzi1..."
-        />
-      </Field>
-      {error ? <Notice tone="danger">{error}</Notice> : null}
-      <Button
-        pending={pending}
-        disabled={!net || !inviteText.trim()}
-        onClick={() =>
-          run(async () => {
-            if (!net) return;
-            const invite = decodeInvite(inviteText);
-            const created = await createPasskey({
-              rpId: rpId(),
-              rpName: WALLET_NAME,
-              userName: WALLET_NAME,
-              label: deviceLabel(),
-            });
-            await finish(created, invite);
-          })
-        }
-      >
-        Create a passkey here
-      </Button>
     </Section>
   );
 }

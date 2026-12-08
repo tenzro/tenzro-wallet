@@ -10,6 +10,16 @@ act for it. The wallet builds every change with the open SDK
 it holds no stored key and runs no server of its own. It is built for the Tenzro
 Network, chain id `13380` (`0x3444`).
 
+## Adding a device
+
+Devices → Add a device shows a QR code, the same link and a short code. The new
+device opens it, makes its own passkey, and both screens show the same six
+digits before one passkey approval. The two devices meet through a small
+mailbox (`NEXT_PUBLIC_WALLET_PAIR_URL`, allow it in `connect-src`) that only
+ever holds messages sealed with a key derived from the code; it lives five
+minutes and takes one joining device. `NEXT_PUBLIC_WALLET_BRAND_URL` says
+where a developer's project names itself on `/approve`.
+
 ## What it does
 
 - **One-tap account.** A passkey on this device creates the account. No seed
