@@ -25,6 +25,7 @@ import {
   browserCredentials,
   createPasskey,
   passkeyOf,
+  slhDsaKeyOf,
   pickPasskey,
   signerOfCreated,
 } from './passkey';
@@ -37,6 +38,11 @@ export interface Wallet {
   readonly passkey: Passkey;
   /** The account's first passkey while its keystore is not yet on chain. */
   readonly anchor: KeystoreAnchor | null;
+  /**
+   * The passkey registration's authenticator data, hex. Public; the node asks
+   * for it again when a further wallet is added before the keystore is on chain.
+   */
+  readonly registration?: string;
 }
 
 const STORE_KEY = 'wallet';
@@ -213,6 +219,7 @@ export async function createAccount(
     did: enrolled.did,
     passkey,
     anchor,
+    registration: toHex(created.registrationAuthenticatorData),
   };
 }
 
@@ -257,5 +264,71 @@ export async function signIn(
     did: view.keystore.owner_did,
     passkey: passkeyOf(credential),
     anchor: null,
+  };
+}
+
+/** Context of a signed message, as `tenzro_verifySignature` checks it. */
+const SIGNED_MESSAGE_CONTEXT = new TextEncoder().encode('tenzro/signed-message');
+
+/** Proof to one site that the person holds this account's key. Public data and one signature. */
+export async function proveOwnership(
+  wallet: Wallet,
+  message: Uint8Array,
+  signer: AccountSigner = signerOf(wallet),
+) {
+  const legs = await signer.signAccount(
+    await messageRepresentative(SIGNED_MESSAGE_CONTEXT, message),
+  );
+  return {
+    account: wallet.account,
+    did: wallet.did,
+    publicKey: wallet.passkey.publicKey,
+    credentialId: wallet.passkey.credentialId,
+    rpId: wallet.passkey.rpId,
+    signature: accountSignatureJson(legs),
+    anchor: wallet.anchor,
+  };
+}
+
+/** A further wallet under the same identity, approved with this device's passkey. */
+export async function addWallet(
+  rpc: RpcClient,
+  wallet: Wallet,
+  salt: number,
+  signer: AccountSigner = signerOf(wallet),
+) {
+  const passkeys = new PasskeyRpcClient(rpc);
+  const { passkey } = wallet;
+  const challenge = await passkeys.createCustodyChallenge({
+    account_address: `0x${passkey.publicKey}`,
+    operation: 'enroll_key',
+    target_hex: `0x${passkey.credentialId}`,
+  });
+  if (!challenge.challenge_hex) throw new Error('The node issued no challenge digest.');
+  const legs = await signer.signAccount(
+    await messageRepresentative(ACCOUNT_OWNER_SIGNATURE_CONTEXT, fromHex(challenge.challenge_hex)),
+  );
+  // Known from enrolment; a device that signed in later derives it from the passkey.
+  const slhDsa = passkey.slhDsaPublicKey ?? (await slhDsaKeyOf(passkey));
+  const enrolled = await passkeys.enroll({
+    account_public_key_hex: `0x${passkey.publicKey}`,
+    slh_dsa_public_key_hex: `0x${slhDsa}`,
+    credential_id_hex: `0x${passkey.credentialId}`,
+    ...(wallet.registration
+      ? { registration_authenticator_data_hex: `0x${wallet.registration}` }
+      : {}),
+    rp_id: passkey.rpId,
+    salt,
+    authorization: {
+      challenge_id: challenge.challenge_id,
+      credential_id_hex: `0x${passkey.credentialId}`,
+      signature: accountSignatureJson(legs),
+    },
+  } as Parameters<PasskeyRpcClient['enroll']>[0]);
+  return {
+    account: enrolled.smart_account_address,
+    did: enrolled.did,
+    salt,
+    anchor: enrolled.anchor ?? null,
   };
 }

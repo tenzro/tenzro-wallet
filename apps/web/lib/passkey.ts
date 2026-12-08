@@ -181,3 +181,21 @@ export async function pickPasskey(
   prf.fill(0);
   return toHex(credentialId);
 }
+
+/** The SLH-DSA public key a passkey derives, hex. */
+export async function slhDsaKeyOf(
+  passkey: Passkey,
+  api: CredentialsApi = browserCredentials(),
+): Promise<string> {
+  const { prf } = await evaluatePrf(api, {
+    rpId: passkey.rpId,
+    credentialId: fromHex(passkey.credentialId),
+  });
+  const keys = deriveAccountKeys(prf, ACCOUNT_KEY_LABEL);
+  try {
+    return toHex(keys.slhDsaPublicKey);
+  } finally {
+    prf.fill(0);
+    wipeKeys(keys);
+  }
+}
