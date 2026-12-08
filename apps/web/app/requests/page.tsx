@@ -6,6 +6,7 @@ import { KeystoreClient, type KeystoreUpdate } from 'tenzro-sdk';
 
 import { Effects } from '@/components/effects';
 import { CodeBox, Field, Mono, Notice, Section, useAction } from '@/components/ui';
+import { Waiting } from '@/components/waiting';
 import { useWallet } from '@/components/wallet-context';
 import { sameAccount, signerOf } from '@/lib/account';
 import { toHex } from '@/lib/bytes';
@@ -36,8 +37,9 @@ export default function Requests() {
 
   return (
     <>
+      <Waiting />
       <Section
-        title="Requests"
+        title="Other ways"
         description="Paste a request code from one of your devices, or from someone who asked you to help them recover."
       >
         <Field label="Request code">

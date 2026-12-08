@@ -6,6 +6,7 @@ import type { TypedTransaction } from 'tenzro-sdk';
 
 import { Effects } from '@/components/effects';
 import { Field, Mono, Notice, Section, useAction } from '@/components/ui';
+import { useBalances, useBook } from '@/components/use-book';
 import { useWallet } from '@/components/wallet-context';
 import { signerOf } from '@/lib/account';
 import { parseTnzo } from '@/lib/bytes';
@@ -22,7 +23,10 @@ export default function Send() {
     const h = new URLSearchParams(window.location.hash.slice(1));
     if (h.get('to')) setTo(h.get('to') as string);
     if (h.get('amount')) setAmount(h.get('amount') as string);
+    if (h.get('from')) setFrom(h.get('from') as string);
   }, []);
+  const [from, setFrom] = useState('');
+  const book = useBook();
   const [effectsOk, setEffectsOk] = useState(false);
   const [sent, setSent] = useState<string | null>(null);
   const { pending, error, setError, run } = useAction();
@@ -35,8 +39,14 @@ export default function Send() {
     }
   }, [to, amount]);
 
+  const wallets = wallet
+    ? [{ name: 'Main', account: wallet.account }, ...book.wallets, ...book.identities.flatMap((i) => i.wallets)]
+    : [];
+  const source = wallets.find((w) => w.account === from)?.account ?? wallet?.account ?? '';
+  const balances = useBalances(wallets.map((w) => w.account));
   if (!wallet || !net) return <Notice>Sign in first.</Notice>;
-  const r = view ? roots(view) : null;
+  const r = view && source === wallet.account ? roots(view) : null;
+  const available = source === wallet.account ? balance : (balances[source] ?? null);
 
   if (sent) {
     return (
@@ -62,12 +72,30 @@ export default function Send() {
   return (
     <Section
       title="Send TNZO"
-      description={balance === null ? undefined : `Available: ${formatAmount(balance)} TNZO`}
+      description={available === null ? undefined : `Available: ${formatAmount(available)} TNZO`}
     >
       {r && !r.maySpend ? (
         <Notice tone="warning">
           Spending needs two independent passkeys on this account. Link a second device first.
         </Notice>
+      ) : null}
+      {wallets.length > 1 ? (
+        <Field label="From">
+          <select
+            className="h-10 w-full rounded-sm border border-border-default bg-background px-2 text-sm"
+            value={source}
+            onChange={(e) => {
+              setFrom(e.target.value);
+              setReview(null);
+            }}
+          >
+            {wallets.map((w) => (
+              <option key={w.account} value={w.account}>
+                {w.name}
+              </option>
+            ))}
+          </select>
+        </Field>
       ) : null}
       <Field label="To">
         <Input
@@ -94,7 +122,7 @@ export default function Send() {
       {draft.problem ? <Notice tone="warning">{draft.problem}</Notice> : null}
       {review ? (
         <>
-          <Effects net={net} tx={review} from={wallet.account} onReady={setEffectsOk} />
+          <Effects net={net} tx={review} from={source} onReady={setEffectsOk} />
           {error ? <Notice tone="danger">{error}</Notice> : null}
           <div className="flex gap-2">
             <Button
@@ -102,7 +130,7 @@ export default function Send() {
               disabled={!effectsOk || pending}
               onClick={() =>
                 run(async () => {
-                  setSent(await sendFromAccount(net.rpc, signerOf(wallet), wallet.account, review));
+                  setSent(await sendFromAccount(net.rpc, signerOf(wallet), source, review));
                   await refresh();
                 })
               }

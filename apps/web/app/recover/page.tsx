@@ -18,6 +18,7 @@ import {
   openChange,
   recoveryRequest,
 } from '@/lib/keystore';
+import { ByEmail, WithKeyFile } from '@/components/restore';
 import { type Passkey, PasskeySigner, createPasskey, keystoreCredential } from '@/lib/passkey';
 import { claimOp, matchesCommitment, readKit, revealOp } from '@/lib/recovery-code';
 import { type Waits, duration, readWaits, remaining } from '@/lib/waits';
@@ -84,6 +85,9 @@ export default function Recover() {
 
   if (!rec) {
     return (
+      <>
+        <WithKeyFile onStarted={(account, passkey) => update({ account, passkey })} />
+        <ByEmail onAccount={setAccountText} />
       <Section
         title="Recover your account"
         description="This device makes a new passkey. Your guardians, your hardware key or your recovery code then add it to your account."
@@ -122,6 +126,7 @@ export default function Recover() {
           Create a passkey on this device
         </Button>
       </Section>
+      </>
     );
   }
 

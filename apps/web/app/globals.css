@@ -21,3 +21,25 @@
     min-height: 100dvh;
   }
 }
+
+/* Printing a recovery key prints that sheet and nothing else. */
+@media screen {
+  .print-sheet {
+    display: none;
+  }
+}
+@media print {
+  body * {
+    visibility: hidden;
+  }
+  .print-sheet,
+  .print-sheet * {
+    visibility: visible;
+    color: #000;
+  }
+  .print-sheet {
+    position: absolute;
+    inset: 0;
+    background: #fff;
+  }
+}

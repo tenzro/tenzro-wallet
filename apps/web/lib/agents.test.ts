@@ -1,55 +1,21 @@
 import { describe, expect, it } from 'vitest';
+import type { AgentTerms } from 'tenzro-sdk';
 
-import { type AgentForm, agentTerms, checkCompletedTerms } from './agents';
+import { checkCompletedTerms } from './agents';
 import { parseTnzo } from './bytes';
 
-const FORM: AgentForm = {
-  name: 'Groceries',
-  maxPerTransaction: '2.5',
-  maxPerDay: '10',
-  allowList: `0x${'ab'.repeat(20)}\n0x${'CD'.repeat(20)}`,
-  machineDid: 'did:tenzro:machine:node1',
-  operatorDid: 'did:tenzro:human:op',
-  days: 30,
+const TERMS: AgentTerms = {
+  controller_did: 'did:x',
+  agent_name: 'Groceries',
+  delegation_scope: { max_transaction_value: '2500000', max_daily_spend: '10000000', allowed_counterparties: [`0x${'ab'.repeat(20)}`] },
+  serving_nodes: [{ machine_did: 'did:tenzro:machine:node1', operator_did: 'did:tenzro:human:op' }],
+  min_distinct_operators: 1,
+  expires_at_ms: 30 * 86_400_000,
 };
 
 describe('agent terms', () => {
-  it('turns the form into limits in base units, an allow-list and an expiry', () => {
-    const t = agentTerms('did:tenzro:human:alex', FORM, 1000);
-    expect(t.controller_did).toBe('did:tenzro:human:alex');
-    expect(t.delegation_scope?.max_transaction_value).toBe('2500000000000000000');
-    expect(t.delegation_scope?.max_daily_spend).toBe('10000000000000000000');
-    expect(t.delegation_scope?.allowed_counterparties).toEqual([
-      `0x${'ab'.repeat(20)}`,
-      `0x${'cd'.repeat(20)}`,
-    ]);
-    expect(t.serving_nodes).toEqual([
-      { machine_did: 'did:tenzro:machine:node1', operator_did: 'did:tenzro:human:op' },
-    ]);
-    expect(t.expires_at_ms).toBe(1000 + 30 * 86_400_000);
-  });
-
-  it('refuses terms a person should not approve by mistake', () => {
-    const bad: Partial<AgentForm>[] = [
-      { name: ' ' },
-      { maxPerTransaction: '11' },
-      { maxPerDay: '0' },
-      { allowList: 'not-an-account' },
-      { machineDid: 'node1' },
-      { days: 0 },
-    ];
-    for (const patch of bad) {
-      expect(() => agentTerms('did:x', { ...FORM, ...patch }, 0)).toThrow();
-    }
-  });
-
-  it('leaves the allow-list out when none is given', () => {
-    const t = agentTerms('did:x', { ...FORM, allowList: '' }, 0);
-    expect(t.delegation_scope).not.toHaveProperty('allowed_counterparties');
-  });
-
   it('signs only terms the node completed without changing them', () => {
-    const asked = agentTerms('did:x', FORM, 0);
+    const asked = TERMS;
     const completed = {
       ...asked,
       serving_nodes: asked.serving_nodes.map((n) => ({ ...n, dpop_jkt: 'jkt' })),

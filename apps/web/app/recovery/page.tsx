@@ -5,6 +5,8 @@ import { useEffect, useMemo, useState } from 'react';
 import type { KeystoreOp, RecoverySigner } from 'tenzro-sdk';
 
 import { ChangePanel } from '@/components/change-panel';
+import { KeyExport, RecoveryKeyFile } from '@/components/key-file';
+import { EmailLink, HowProtected, RecoveryEmail, useEmail } from '@/components/protection';
 import { CodeBox, Field, Notice, Section, download, useAction } from '@/components/ui';
 import { useWallet } from '@/components/wallet-context';
 import { CHAIN_ID, WALLET_NAME, rpId } from '@/lib/config';
@@ -22,11 +24,28 @@ export default function Recovery() {
         .then(setWaits)
         .catch(() => setWaits(null));
   }, [net]);
+  const email = useEmail();
+  const { wallet } = useWallet();
+  if (!wallet) {
+    return (
+      <>
+        <EmailLink />
+        <Notice>
+          Sign in to set up recovery. Lost your devices? <a className="underline" href="/recover">Recover your account</a>.
+        </Notice>
+      </>
+    );
+  }
   return (
     <>
+      <EmailLink />
+      <HowProtected waits={waits} email={email.status} />
+      <RecoveryKeyFile />
+      <RecoveryEmail {...email} />
       <Signers waits={waits} />
       <RecoveryCode waits={waits} />
       <GuardianCard />
+      <KeyExport />
     </>
   );
 }

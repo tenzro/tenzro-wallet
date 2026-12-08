@@ -90,6 +90,13 @@ function Account() {
             <span>{guardians}</span>
           </li>
           <li className="flex justify-between">
+            <span>
+              <Link href="/recovery" className="underline underline-offset-2">
+                How protected is this wallet
+              </Link>
+            </span>
+          </li>
+          <li className="flex justify-between">
             <span>Recovery code</span>
             <span>{view?.keystore?.recovery_code ? 'On' : 'Off'}</span>
           </li>
