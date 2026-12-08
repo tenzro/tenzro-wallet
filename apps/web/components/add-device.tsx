@@ -152,6 +152,7 @@ export function AddDevice() {
           {step.digits}
         </p>
         {error ? <Notice tone="danger">{error}</Notice> : null}
+        {pending ? <Notice>Signing on this device. It can take a few minutes; keep this page open.</Notice> : null}
         <div className="flex gap-2">
           <Button
             pending={pending}

@@ -12,14 +12,14 @@ const STATE = process.env.WALLET_E2E_STATE ?? '/tmp/wallet-pair-state.json';
 const phone = { viewport: { width: 390, height: 844 }, hasTouch: true };
 
 async function firstDevice(browser: Browser): Promise<Page> {
-  const context = await browser.newContext(existsSync(STATE) ? { storageState: STATE } : {});
+  const context = await browser.newContext({ serviceWorkers: 'block', ...(existsSync(STATE) ? { storageState: STATE } : {}) });
   await shimAuthenticator(context);
   const page = await context.newPage();
   await page.goto('/');
   if (!existsSync(STATE)) {
     await page.getByPlaceholder('Alex').fill('Alex');
     const create = page.getByRole('button', { name: 'Create with a passkey' });
-    await expect(create).toBeEnabled({ timeout: 60_000 });
+    await expect(create).toBeEnabled({ timeout: 120_000 });
     await create.click();
     await expect(page.getByText('Receive')).toBeVisible({ timeout: 420_000 });
     await context.storageState({ path: STATE });
@@ -31,12 +31,13 @@ async function firstDevice(browser: Browser): Promise<Page> {
 }
 
 async function secondDevice(browser: Browser, needsTap: boolean) {
-  const context = await browser.newContext(phone);
+  const context = await browser.newContext({ ...phone, serviceWorkers: 'block' });
   await shimAuthenticator(context, { needsTap });
   return context.newPage();
 }
 
-test.setTimeout(600_000);
+// Post-quantum signing in script is slow, most of all in headless Firefox and WebKit.
+test.setTimeout(1_200_000);
 
 test('a phone scans, both show the same number, one approval, both say what happened', async ({ browser }, info) => {
   const a = await firstDevice(browser);
@@ -45,7 +46,7 @@ test('a phone scans, both show the same number, one approval, both say what happ
   await b.goto(link as string);
   await expect(b.getByRole('heading', { name: /Add this phone to .* Tenzro wallet/ })).toBeVisible({ timeout: 60_000 });
   const tap = b.getByRole('button', { name: 'Add this phone' });
-  await expect(tap).toBeEnabled({ timeout: 60_000 });
+  await expect(tap).toBeEnabled({ timeout: 120_000 });
   await expect(b.getByRole('button')).toHaveCount(await b.locator('header button, nav button').count() + 1);
   await b.screenshot({ path: info.outputPath('phone-ready.png') });
   await tap.click();
@@ -62,7 +63,7 @@ test('a phone scans, both show the same number, one approval, both say what happ
 
   const before = Number(await a.evaluate(() => localStorage.getItem('shim.prompts') ?? 0));
   await a.getByRole('button', { name: 'Approve with passkey' }).click();
-  await expect(a.getByRole('heading', { name: /is (linked|approved)/ })).toBeVisible({ timeout: 120_000 });
+  await expect(a.getByRole('heading', { name: /is (linked|approved)/ })).toBeVisible({ timeout: 600_000 });
   expect(Number(await a.evaluate(() => localStorage.getItem('shim.prompts'))) - before).toBe(1);
   await expect(b.getByRole('heading', { name: /(This phone is linked|Approved, not linked yet)/ })).toBeVisible({ timeout: 60_000 });
   await a.screenshot({ path: info.outputPath('first-done.png') });
@@ -90,8 +91,11 @@ test('cancel from either side, expired and mistyped codes, in words', async ({ b
 
   await a.getByRole('button', { name: 'Add a device' }).click();
   await b.goto(`/pair#${await a.getByTestId('short-code').innerText()}`);
-  await b.getByRole('button', { name: 'Add this phone' }).click();
-  await expect(b.getByTestId('match')).toBeVisible({ timeout: 120_000 });
+  // A browser that has seen a tap may prompt by itself; otherwise the one button does it.
+  const again = b.getByRole('button', { name: 'Add this phone' });
+  await expect(again.or(b.getByTestId('match'))).toBeVisible({ timeout: 120_000 });
+  await again.click({ timeout: 5_000 }).catch(() => undefined);
+  await expect(b.getByTestId('match'), await b.locator('main').innerText()).toBeVisible({ timeout: 180_000 });
   await b.getByRole('button', { name: 'Cancel' }).click();
   await expect(a.getByText('Cancelled. Nothing was added.')).toBeVisible({ timeout: 30_000 });
 });

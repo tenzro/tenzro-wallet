@@ -14,7 +14,7 @@ export async function relayNetwork(context: BrowserContext) {
     if (request.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
     const response = await route.fetch({ headers: { 'content-type': 'application/json' }, timeout: 120_000 }).catch(() => null);
     if (!response) return route.abort();
-    return route.fulfill({ response, headers: { ...response.headers(), ...cors } });
+    return route.fulfill({ status: response.status(), body: await response.body(), headers: { ...cors, 'content-type': response.headers()['content-type'] ?? 'application/json' } });
   });
 }
 

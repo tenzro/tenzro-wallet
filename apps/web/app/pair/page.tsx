@@ -40,6 +40,7 @@ export default function Pair() {
   const [error, setError] = useState<string | null>(null);
   const box = useRef(mailbox(PAIR_URL));
   const tried = useRef(false);
+  const busy = useRef(false);
 
   const load = useCallback(async (text: string) => {
     setError(null);
@@ -63,18 +64,26 @@ export default function Pair() {
   }, []);
 
   useEffect(() => {
-    const code = window.location.hash.slice(1);
     // The code leaves the address bar so it is not kept in history.
-    if (code) {
+    const take = () => {
+      const code = window.location.hash.slice(1);
+      if (!code) return false;
       window.history.replaceState(null, '', window.location.pathname);
       load(code);
-    } else setStep((s) => (s.at === 'reading' && !tried.current ? { at: 'type' } : s));
+      return true;
+    };
+    if (!take()) setStep((s) => (s.at === 'reading' && !tried.current ? { at: 'type' } : s));
     tried.current = true;
+    // A second code opened in the same tab.
+    window.addEventListener('hashchange', take);
+    return () => window.removeEventListener('hashchange', take);
   }, [load]);
 
   const add = useCallback(
     async (ready: Extract<Step, { at: 'ready' }>, byItself: boolean) => {
-      if (!net) return;
+      // One attempt at a time: a tap while the first prompt is opening must not start another.
+      if (!net || busy.current) return;
+      busy.current = true;
       setError(null);
       setStep({ ...ready, at: 'making' });
       try {
@@ -106,16 +115,18 @@ export default function Pair() {
         setStep({ ...ready, at: 'ready' });
         // Most browsers want a tap before the first passkey prompt: just show the button.
         if (!byItself) setError(readable(e));
+      } finally {
+        busy.current = false;
       }
     },
     [net],
   );
 
   // Try at once; where the browser needs a tap, the button is already there.
-  const auto = useRef(false);
+  const auto = useRef('');
   useEffect(() => {
-    if (step.at === 'ready' && net && !wallet && !auto.current) {
-      auto.current = true;
+    if (step.at === 'ready' && net && !wallet && auto.current !== step.code) {
+      auto.current = step.code;
       add(step, true);
     }
   }, [step, net, wallet, add]);
@@ -182,7 +193,7 @@ export default function Pair() {
   if (step.at === 'sent') {
     return (
       <Section title="Now approve on your other device">
-        <p className="text-sm">It should show this same number.</p>
+        <p className="text-sm">It should show this same number. Approving there can take a few minutes; keep this page open.</p>
         <p className="text-center font-mono text-3xl tracking-widest" data-testid="match">
           {step.digits}
         </p>
