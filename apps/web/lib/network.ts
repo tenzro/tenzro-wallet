@@ -29,6 +29,12 @@ export function pickSecond(endpoints: readonly CheckedEndpoint[]): CheckedEndpoi
   );
 }
 
+/**
+ * How long one call may take. An enrolment carries large post-quantum
+ * signatures the node must check; the SDK's 30 seconds cut it off.
+ */
+export const CALL_TIMEOUT_MS = 180_000;
+
 export async function openNetwork(): Promise<Network> {
   let endpoints: Awaited<ReturnType<typeof discoverEndpoints>>;
   try {
@@ -40,9 +46,14 @@ export async function openNetwork(): Promise<Network> {
     throw new Error(`No node answers for chain ${CHAIN_ID}.`);
   }
   const urls = endpoints.map((e) => e.url);
-  const rpc = new RpcClient(urls[0] as string, undefined, 30_000, new FailoverTransport(urls));
+  const rpc = new RpcClient(
+    urls[0] as string,
+    undefined,
+    CALL_TIMEOUT_MS,
+    new FailoverTransport(urls, CALL_TIMEOUT_MS),
+  );
   const secondUrl = SECOND_RPC ?? pickSecond(endpoints)?.url;
-  const second = secondUrl ? new RpcClient(secondUrl) : null;
+  const second = secondUrl ? new RpcClient(secondUrl, undefined, CALL_TIMEOUT_MS) : null;
   return { rpc, second, endpoints };
 }
 
