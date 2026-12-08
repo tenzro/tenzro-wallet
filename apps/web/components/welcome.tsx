@@ -70,7 +70,7 @@ export function Welcome({ inPopup = false }: { inPopup?: boolean }) {
             Sign in with a passkey
           </Button>
           <Button asChild variant="ghost">
-            <Link href="/devices#join" target={target}>
+            <Link href="/join" target={target}>
               Add this device to my account
             </Link>
           </Button>

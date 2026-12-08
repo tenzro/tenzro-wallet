@@ -9,6 +9,7 @@ import { WALLET_NAME } from '@/lib/config';
 import { change, networkSender, roots } from '@/lib/keystore';
 import { remaining } from '@/lib/waits';
 
+import { Notices } from './notices';
 import { Notice, useAction } from './ui';
 import { useWallet } from './wallet-context';
 
@@ -24,7 +25,7 @@ const NAV = [
 export function Shell({ children }: { children: React.ReactNode }) {
   const path = usePathname();
   const { wallet } = useWallet();
-  const bare = path === '/approve';
+  const bare = path === '/approve' || path === '/join';
   return (
     <div className="mx-auto flex min-h-dvh w-full max-w-2xl flex-col px-4 pb-16">
       <header className="flex items-center justify-between py-5">
@@ -51,6 +52,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
           ))}
         </nav>
       ) : null}
+      {wallet && !bare ? <Notices /> : null}
       {wallet && !bare ? <Banners /> : null}
       <main className="space-y-6">{children}</main>
     </div>

@@ -17,6 +17,8 @@ import {
   messageRepresentative,
 } from 'tenzro-sdk';
 
+import { PrfAccountSigner } from '@tenzro/keys';
+
 import { fromHex, toHex } from './bytes';
 import {
   type CreatedPasskey,
@@ -45,6 +47,8 @@ export interface Wallet {
    * for it again when a further wallet is added before the keystore is on chain.
    */
   readonly registration?: string;
+  /** Signed in with an exported key file rather than a passkey. */
+  readonly fromKeyFile?: boolean;
 }
 
 const STORE_KEY = 'wallet';
@@ -98,8 +102,33 @@ export function forgetWallet(s: WalletStore | null = store()): void {
   s?.removeItem(STORE_KEY);
 }
 
-export function signerOf(wallet: Wallet, api?: CredentialsApi): PasskeySigner {
-  return new PasskeySigner(wallet.passkey, api ?? browserCredentials());
+/**
+ * Key material opened from an exported key file: it lives in this page's
+ * memory only, so a reload asks for the file and passphrase again.
+ */
+const opened = new Map<string, Uint8Array>();
+
+export function holdKey(publicKey: string, secret: Uint8Array | null): void {
+  opened.get(publicKey)?.fill(0);
+  if (secret) opened.set(publicKey, secret.slice());
+  else opened.delete(publicKey);
+}
+
+export function signerOf(wallet: Wallet, api?: CredentialsApi, slhDsa = true): AccountSigner {
+  if (wallet.fromKeyFile) {
+    const secret = () => {
+      const s = opened.get(wallet.passkey.publicKey);
+      if (!s) throw new Error('Open your key file again (Recovery) before approving.');
+      return s.slice();
+    };
+    return new PrfAccountSigner(fromHex(wallet.passkey.publicKey), async () => secret(), {
+      slhDsa,
+      ...(wallet.passkey.slhDsaPublicKey
+        ? { slhDsaKey: fromHex(wallet.passkey.slhDsaPublicKey) }
+        : {}),
+    });
+  }
+  return new PasskeySigner(wallet.passkey, api ?? browserCredentials(), slhDsa);
 }
 
 /** Context of the identity registration statement the keys sign. */
