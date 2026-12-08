@@ -63,13 +63,19 @@ export default function Pair() {
   }, []);
 
   useEffect(() => {
-    const code = window.location.hash.slice(1);
     // The code leaves the address bar so it is not kept in history.
-    if (code) {
+    const take = () => {
+      const code = window.location.hash.slice(1);
+      if (!code) return false;
       window.history.replaceState(null, '', window.location.pathname);
       load(code);
-    } else setStep((s) => (s.at === 'reading' && !tried.current ? { at: 'type' } : s));
+      return true;
+    };
+    if (!take()) setStep((s) => (s.at === 'reading' && !tried.current ? { at: 'type' } : s));
     tried.current = true;
+    // A second code opened in the same tab.
+    window.addEventListener('hashchange', take);
+    return () => window.removeEventListener('hashchange', take);
   }, [load]);
 
   const add = useCallback(
@@ -182,7 +188,7 @@ export default function Pair() {
   if (step.at === 'sent') {
     return (
       <Section title="Now approve on your other device">
-        <p className="text-sm">It should show this same number.</p>
+        <p className="text-sm">It should show this same number. Approving there can take a few minutes; keep this page open.</p>
         <p className="text-center font-mono text-3xl tracking-widest" data-testid="match">
           {step.digits}
         </p>
