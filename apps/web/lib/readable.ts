@@ -7,11 +7,16 @@ const UNREACHABLE =
 
 export function readable(e: unknown): string {
   const name = (e as { name?: string } | null)?.name ?? '';
-  const message = e instanceof Error ? e.message : String((e as { message?: string })?.message ?? e);
+  const message =
+    e instanceof Error ? e.message : String((e as { message?: string })?.message ?? e);
   if (name === 'NotAllowedError') {
     return 'The passkey prompt was closed or timed out. Press the button to try again.';
   }
-  if (name === 'AbortError' || name === 'TimeoutError' || /\baborted\b|timed out after/i.test(message)) {
+  if (
+    name === 'AbortError' ||
+    name === 'TimeoutError' ||
+    /\baborted\b|timed out after/i.test(message)
+  ) {
     return SLOW;
   }
   if (name === 'InvalidStateError') {

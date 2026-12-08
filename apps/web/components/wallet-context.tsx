@@ -6,8 +6,8 @@ import type { KeystoreView } from 'tenzro-sdk';
 import { type Wallet, forgetWallet, loadWallet, saveWallet } from '@/lib/account';
 import { readKeystore } from '@/lib/keystore';
 import { type Network, network } from '@/lib/network';
-import { startSigningWorker } from '@/lib/worker-compute';
 import { balanceOf } from '@/lib/send';
+import { startSigningWorker } from '@/lib/worker-compute';
 
 interface WalletState {
   readonly ready: boolean;

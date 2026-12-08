@@ -27,9 +27,9 @@ import {
   browserCredentials,
   createPasskey,
   passkeyOf,
-  slhDsaKeyOf,
   pickPasskey,
   signerOfCreated,
+  slhDsaKeyOf,
 } from './passkey';
 
 export interface Wallet {

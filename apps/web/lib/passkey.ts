@@ -110,8 +110,7 @@ export async function createPasskey(
   const facts = registrationFacts(held.authenticatorData);
   // Most authenticators answer the PRF only at an assertion: ask once more.
   const prf =
-    atCreate ??
-    (await evaluatePrf(api, { rpId: opts.rpId, credentialId: held.credentialId })).prf;
+    atCreate ?? (await evaluatePrf(api, { rpId: opts.rpId, credentialId: held.credentialId })).prf;
   const keys = await compute().publicKeys(prf, ACCOUNT_KEY_LABEL);
   return {
     rpId: opts.rpId,
