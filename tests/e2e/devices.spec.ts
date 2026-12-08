@@ -3,7 +3,7 @@ import { expect, test } from '@playwright/test';
 import { addAuthenticator, untilKeystoreOnChain, watch } from './authenticator';
 import { createAccount, fundAccount, linkDevice, newDevice } from './helpers';
 
-test('links a second device with an invite and a request code; it waits before it counts', async ({
+test('links a second device by scanning a code; it waits before it counts', async ({
   page,
   context,
   browser,
@@ -18,23 +18,14 @@ test('links a second device with an invite and a request code; it waits before i
   const account = await createAccount(page);
   await fundAccount(page, account, '25');
   const b = await newDevice(browser);
-  const code = await linkDevice(page, b.page);
-  // The same request again is stale (the account's keystore moved on): once approved,
-  // the nodes simulate it as failing and Send stays disabled. A valid request (above)
-  // had it enabled.
-  await page.goto('/requests');
-  await page.getByPlaceholder('tzk1...').fill(code);
-  await page.getByRole('button', { name: 'Read request' }).click();
-  await page.getByRole('button', { name: 'Approve with passkey' }).click();
-  await expect(page.getByText(/Would fail/)).toBeVisible({ timeout: 60_000 });
-  await expect(page.getByRole('button', { name: 'Send the approved change' })).toBeDisabled();
+  await linkDevice(page, b.page);
   await page.goto('/devices');
   await untilKeystoreOnChain(account);
   await page.reload();
   await expect(page.getByText(/Counts as a root in/)).toBeVisible({ timeout: 30_000 });
   await page.screenshot({ path: info.outputPath('devices-a.png') });
-  await b.page.getByRole('button', { name: 'It is approved' }).click();
-  // The wallet reloads on /devices once the keystore links this passkey.
+  // The new device signs in by itself once the keystore links its passkey.
+  await b.page.goto('/devices');
   await expect(b.page.getByText('This device', { exact: true })).toBeVisible({ timeout: 60_000 });
   await b.page.screenshot({ path: info.outputPath('devices-b.png') });
   // Sign-in from the account now resolves: the keystore is on chain.

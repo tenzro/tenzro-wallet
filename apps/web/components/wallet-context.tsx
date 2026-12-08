@@ -5,6 +5,7 @@ import type { KeystoreView } from 'tenzro-sdk';
 
 import { type Wallet, forgetWallet, loadWallet, saveWallet } from '@/lib/account';
 import { readKeystore } from '@/lib/keystore';
+import { adopt, joining } from '@/lib/link';
 import { type Network, network } from '@/lib/network';
 import { balanceOf } from '@/lib/send';
 
@@ -49,6 +50,12 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
     setView(null);
     setBalance(null);
   }, []);
+
+  // A device added earlier, whose link the network recorded since.
+  useEffect(() => {
+    const j = ready && net && !wallet ? joining() : null;
+    if (j && net) adopt(net.rpc, j).then((w) => w && setWallet(w));
+  }, [ready, net, wallet, setWallet]);
 
   const refresh = useCallback(async () => {
     setNow(Date.now());

@@ -34,30 +34,19 @@ export async function newDevice(
   return { context, page };
 }
 
-/** Links device B to the account on page A; returns once A has approved B's request. */
-export async function linkDevice(a: Page, b: Page): Promise<string> {
+/** Links device B to the account on page A with the code A shows; returns once both say so. */
+export async function linkDevice(a: Page, b: Page): Promise<void> {
   await a.goto('/devices');
-  await a.getByRole('button', { name: 'Show invite' }).click();
-  const invite = await a.locator('textarea').first().inputValue();
-  await b.goto('/devices#join');
-  await b.getByPlaceholder('tzi1...').fill(invite);
-  await b.getByRole('button', { name: 'Create a passkey here' }).click();
-  await expect(b.getByText('Approve on your other device')).toBeVisible({ timeout: 90_000 });
-  const code = await b.locator('textarea').first().inputValue();
-  await a.goto('/requests');
-  await a.getByPlaceholder('tzk1...').fill(code);
-  await a.getByRole('button', { name: 'Read request' }).click();
-  if (process.env.WALLET_E2E_DEBUG) {
-    await a.waitForTimeout(5000);
-    console.log(
-      'A WALLET',
-      (await a.evaluate(() => localStorage.getItem('wallet')))?.slice(0, 80),
-      (await a.locator('main').innerText()).slice(-300).replace(/\n/g, ' | '),
-    );
-  }
+  await a.getByRole('button', { name: 'Add a device' }).click();
+  const code = await a.getByTestId('short-code').innerText();
+  await b.goto(`/pair#${code}`);
+  const tap = b.getByRole('button', { name: 'Add this phone' });
+  const digits = b.getByTestId('match');
+  await expect(tap.or(digits)).toBeVisible({ timeout: 60_000 });
+  if (await tap.isVisible()) await tap.click().catch(() => undefined);
+  await expect(digits).toBeVisible({ timeout: 90_000 });
+  await expect(a.getByTestId('match')).toHaveText(await digits.innerText(), { timeout: 30_000 });
   await a.getByRole('button', { name: 'Approve with passkey' }).click();
-  // The nodes check the change with this approval; Send is enabled once they agree.
-  await a.getByRole('button', { name: 'Send the approved change' }).click();
-  await expect(a.getByText(/Sent\./)).toBeVisible({ timeout: 90_000 });
-  return code;
+  await expect(a.getByRole('heading', { name: /is (linked|approved)/ })).toBeVisible({ timeout: 90_000 });
+  await expect(b.getByRole('heading', { name: /(is linked|not linked yet)/ })).toBeVisible({ timeout: 60_000 });
 }

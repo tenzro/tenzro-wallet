@@ -48,6 +48,9 @@ importers:
       next:
         specifier: 16.3.6
         version: 16.3.6(@playwright/test@1.65.0)(@types/node@22.10.5)(react-dom@19.2.5(react@19.2.5))(react@19.2.5)
+      qrcode-generator:
+        specifier: 1.4.4
+        version: 1.4.4
       react:
         specifier: 19.2.5
         version: 19.2.5
@@ -2357,6 +2360,9 @@ packages:
     resolution: {integrity: sha512-vYt7UD1U9Wg6138shLtLOvdAu+8DsC/ilFtEVHcH+wydcSpNE20AfSOduf6MkRFahL5FY7X1oU7nKVZFtfq8Fg==}
     engines: {node: '>=6'}
 
+  qrcode-generator@1.4.4:
+    resolution: {integrity: sha512-HM7yY8O2ilqhmULxGMpcHSF1EhJJ9yBj8gvDEuZ6M+KGJ0YY2hKpnXvRD+hZPLrDVck3ExIGhmPtSdcjC+guuw==}
+
   react-dom@19.2.5:
     resolution: {integrity: sha512-J5bAZz+DXMMwW/wV3xzKke59Af6CHY7G4uYLN1OvBcKEsWOs4pQExj86BBKamxl/Ik5bx9whOrvBlSDfWzgSag==}
     peerDependencies:
@@ -4329,6 +4335,8 @@ snapshots:
       source-map-js: 1.2.2
 
   punycode@2.3.1: {}
+
+  qrcode-generator@1.4.4: {}
 
   react-dom@19.2.5(react@19.2.5):
     dependencies:

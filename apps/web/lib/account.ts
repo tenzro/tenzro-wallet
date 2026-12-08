@@ -43,6 +43,8 @@ export interface Wallet {
    * for it again when a further wallet is added before the keystore is on chain.
    */
   readonly registration?: string;
+  /** What the person called themself when creating it; shown to a device they add. */
+  readonly name?: string;
 }
 
 const STORE_KEY = 'wallet';
@@ -236,6 +238,7 @@ export async function createAccount(
     passkey,
     anchor,
     registration: toHex(created.registrationAuthenticatorData),
+    name: opts.name,
   };
 }
 
