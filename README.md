@@ -268,3 +268,11 @@ Playwright's own is not installed.
 ## License
 
 Apache-2.0
+
+## Release marker
+
+Every deploy of this service leaves a commit marker, so what is live can be proven without rebuilding:
+
+- Before `furcatectl deploy prebuild`, run `~/deploy-mark.sh prepare <site> <checkout>` on the build host. It writes `release.json` (site, commit, branch, repo, version, time, and `rollback`, the release that was live before) into `public/`, or into the output folder you name, so it is served at `/release.json` where the site serves static files.
+- After the deploy is live and healthy, run `~/deploy-mark.sh tag <site> <checkout>`. It creates the tag `live-<site>-YYYY-MM-DD` at the deployed commit (`-2`, `-3` if the day has more than one).
+- `~/deploy-mark.sh prepare` refuses a dirty tree, so the marker never names a commit the build did not come from. To go back, use the `rollback` id in the marker with `furcatectl deploy rollback <site> <id>`.
