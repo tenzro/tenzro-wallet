@@ -6,6 +6,7 @@ import type { KeystoreOp, RecoverySigner } from 'tenzro-sdk';
 
 import { ChangePanel } from '@/components/change-panel';
 import { KeyExport, RecoveryKeyFile } from '@/components/key-file';
+import { NetworkIdentity } from '@/components/network-identity';
 import { EmailLink, HowProtected, RecoveryEmail, useEmail } from '@/components/protection';
 import { CodeBox, Field, Notice, Section, download, useAction } from '@/components/ui';
 import { useWallet } from '@/components/wallet-context';
@@ -40,6 +41,7 @@ export default function Recovery() {
     <>
       <EmailLink />
       <HowProtected waits={waits} email={email.status} />
+      <NetworkIdentity />
       <RecoveryKeyFile />
       <RecoveryEmail {...email} />
       <Signers waits={waits} />

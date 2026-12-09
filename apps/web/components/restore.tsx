@@ -5,6 +5,7 @@ import { Button, Input } from '@tenzro/ui';
 import { useEffect, useState } from 'react';
 import { KeystoreClient } from 'tenzro-sdk';
 
+import { remember } from '@/lib/vault';
 import { holdKey } from '@/lib/account';
 import { toHex } from '@/lib/bytes';
 import { SPONSOR_URL, WALLET_NAME, rpId } from '@/lib/config';
@@ -39,6 +40,7 @@ export function WithKeyFile({ onStarted }: { onStarted(account: string, passkey:
         if (file.kind === 'wallet' && file.passkey) {
           if (bare(file.passkey.publicKey) !== publicKey) throw new Error('This key file is damaged.');
           holdKey(file.passkey.publicKey, secret);
+          await remember(file.passkey.credentialId, secret.slice());
           setWallet({ account: file.account, did: file.did, passkey: file.passkey, anchor: file.anchor, fromKeyFile: true });
           return;
         }

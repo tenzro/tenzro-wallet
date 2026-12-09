@@ -3,12 +3,14 @@
 import { Button } from '@tenzro/ui';
 import { useEffect, useState } from 'react';
 
+import { LIMIT, needs, payerOf } from '@/lib/registration';
 import { SPONSOR_URL } from '@/lib/config';
 import { type Held, drop, loadHeld } from '@/lib/held';
 import { record } from '@/lib/journal';
 import { decodeRequest, networkSender, readKeystore, sendChange } from '@/lib/keystore';
 import { approver } from '@/lib/submit';
 
+import { exact, useStanding } from './network-identity';
 import { CodeBox, Notice, useAction } from './ui';
 import { useWallet } from './wallet-context';
 
@@ -31,18 +33,20 @@ export function HeldList({ kinds }: { kinds?: Held['kind'][] }) {
   const { wallet, net, balance, refresh } = useWallet();
   const { pending, error, run } = useAction();
   const [shown, setShown] = useState<string | null>(null);
+  const { standing } = useStanding();
   if (!held.length || !wallet || !net) return null;
-  const payable = (balance ?? 0n) > 0n || Boolean(SPONSOR_URL);
+  const payable = Boolean(SPONSOR_URL) || Boolean(standing && payerOf(standing, wallet.account));
   return (
     <div className="space-y-3 rounded-sm border border-warning/30 bg-warning-soft p-3">
       <p className="text-sm font-medium">Approved, not on the network yet</p>
-      {payable ? null : (
+      {payable || !standing ? null : (
         <p className="text-sm">
-          The network fee needs a little TNZO in this wallet. Receive some on Account, then send.
-          Your approval is kept here. The network may also ask for your identity to be written to
-          it first, which waits on a network fix.
+          Waiting for the fee: {exact(needs(LIMIT.change, standing.gasPrice))}
+          each. See &ldquo;Your identity on the network&rdquo; on this page for what to send and where.
+          Your approval is kept here.
         </p>
       )}
+      {pending ? <p className="text-sm">Signing and sending: about two minutes. Keep this page open.</p> : null}
       {held.map((h) => (
         <div key={h.id} className="space-y-2 border-t border-border-subtle pt-2">
           <p className="text-sm">{h.what}</p>

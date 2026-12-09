@@ -1,6 +1,6 @@
 /**
  * Sends a change this device approves, or keeps it. One passkey approval
- * either way: with a balance the account pays; without one the sponsor does;
+ * either way: whoever holds the fee pays; if nobody does, the sponsor does;
  * with neither, the approved change waits on this device.
  */
 
@@ -9,7 +9,8 @@ import { type AccountSigner, KeystoreClient, type KeystoreUpdate, type RpcClient
 import { type Wallet, signerOf } from './account';
 import { SPONSOR_URL } from './config';
 import { type Held, hold } from './held';
-import { type Sender, encodeRequest, hasApproved } from './keystore';
+import { type Sender, encodeRequest, hasApproved, sendChange } from './keystore';
+import { payerOf, standing } from './registration';
 import { toHex } from './bytes';
 
 /**
@@ -32,11 +33,12 @@ export async function submit(
   wallet: Wallet,
   signer: AccountSigner,
   update: KeystoreUpdate,
-  balance: bigint,
+  _balance: bigint,
   keep: Pick<Held, 'what' | 'kind'>,
 ): Promise<Submitted> {
-  if (balance > 0n) {
-    return { state: 'approved', tx: await sender.fromAccount(update, signer, wallet.account) };
+  const from = payerOf(await standing(rpc, wallet), wallet.account);
+  if (from) {
+    return { state: 'approved', tx: await sendChange(rpc, sender, wallet, signer, update) };
   }
   const approved = hasApproved(update, toHex(signer.mlDsaPublicKey()))
     ? update

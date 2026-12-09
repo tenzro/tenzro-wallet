@@ -34,6 +34,11 @@ export class PrfAccountSigner {
     return this.opts.slhDsaKey ?? null;
   }
 
+  /** The same key signing with ML-DSA only: much quicker, and all a network without its second key takes. */
+  firstOnly(): PrfAccountSigner {
+    return new PrfAccountSigner(this.mlDsaKey, this.unlock, { ...this.opts, slhDsa: false });
+  }
+
   async signAccount(mPrime: Uint8Array): Promise<Legs> {
     const prf = await this.unlock();
     try {

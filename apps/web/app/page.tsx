@@ -4,6 +4,7 @@ import { Button, Input, formatAmount } from '@tenzro/ui';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 
+import { NetworkIdentity } from '@/components/network-identity';
 import { CodeBox, Field, Mono, Notice, Section, useAction } from '@/components/ui';
 import { useWallet } from '@/components/wallet-context';
 import { Welcome } from '@/components/welcome';
@@ -48,6 +49,7 @@ function Account() {
           </Button>
         </div>
       </Section>
+      <NetworkIdentity />
       <Section
         title="Receive"
         description="Payments to this account reach every device linked to it."

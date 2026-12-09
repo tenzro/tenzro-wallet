@@ -11,6 +11,7 @@ import { type Wallet, addWallet, signerOf } from './account';
 import { type HeldAction, type Level, type Policy, answer } from './autonomy';
 import { toHex } from './bytes';
 import { record } from './journal';
+import { fitted } from './registration';
 
 export interface LinkedWallet {
   readonly name: string;
@@ -59,9 +60,33 @@ export function loadBook(account: string): Book {
   }
 }
 
-export function saveBook(account: string, book: Book): void {
+/** Writes the list with the time it was last changed. */
+export function storeBook(account: string, book: Book, at: number): void {
   localStorage.setItem(key(account), JSON.stringify(book));
+  localStorage.setItem(`${key(account)}.at`, String(at));
   window.dispatchEvent(new Event('wallet-book'));
+}
+
+export function saveBook(account: string, book: Book): void {
+  storeBook(account, book, Date.now());
+  window.dispatchEvent(new Event('wallet-book-changed'));
+}
+
+/** Names and links only, for a site the person agreed to show them to. */
+export function sharedNames(account: string) {
+  const b = loadBook(account);
+  const wallets = (list: LinkedWallet[]) => list.map((w) => ({ name: w.name, account: w.account }));
+  return {
+    wallets: wallets(b.wallets),
+    identities: b.identities
+      .filter((i) => !i.revoked)
+      .map((i) => ({
+        name: i.name,
+        purpose: i.purpose,
+        wallets: wallets(i.wallets),
+        links: i.links.filter((l) => l.status !== 'revoked').map((l) => ({ type: l.type, name: l.name, status: l.status })),
+      })),
+  };
 }
 
 export function update(account: string, f: (b: Book) => Book): void {
@@ -125,7 +150,8 @@ export async function agentNodes(rpc: RpcClient): Promise<{ machine_did: string;
     .catch(() => null);
   const list = Array.isArray(res) ? res : (res?.providers ?? []);
   return list
-    .filter((p) => p.agent_serving && p.machine_did && p.operator_did)
+    .filter((p) => (p.capabilities as string[] | undefined)?.includes('agent_serving'))
+    .filter((p) => p.machine_did && p.operator_did)
     .map((p) => ({ machine_did: String(p.machine_did), operator_did: String(p.operator_did) }));
 }
 
@@ -136,7 +162,7 @@ export function resolveHeld(account: string, id: string, yes: boolean, now = Dat
 
 /** Pausing and revoking take effect on the network when the agent is on it. */
 export async function pauseOnNetwork(rpc: RpcClient, wallet: Wallet, agentDid: string, until: number | null) {
-  await new TypedTxClient(rpc).send(signerOf(wallet), {
+  await new TypedTxClient(rpc).send(await fitted(rpc, signerOf(wallet)), {
     kind: 'PauseAgent',
     from: wallet.account,
     fields: { agent_did: agentDid, controller_did: wallet.did, reason_code: 'owner', reason_text: 'Paused by its owner', until },

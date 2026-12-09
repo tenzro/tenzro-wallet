@@ -6,6 +6,7 @@ import { KeystoreClient, type KeystoreOp, type KeystoreUpdate } from 'tenzro-sdk
 
 import { signerOf } from '@/lib/account';
 import { SPONSOR_URL } from '@/lib/config';
+import { payerOf } from '@/lib/registration';
 import {
   type ChangeOutcome,
   approvalsNeeded,
@@ -17,6 +18,7 @@ import {
 } from '@/lib/keystore';
 
 import { Effects } from './effects';
+import { useStanding } from './network-identity';
 import { CodeBox, Mono, Notice, useAction } from './ui';
 import { useWallet } from './wallet-context';
 
@@ -42,6 +44,7 @@ export function ChangePanel({
   const [approved, setApproved] = useState<KeystoreUpdate | null>(null);
   const [outcome, setOutcome] = useState<ChangeOutcome | null>(null);
   const { pending, error, run } = useAction();
+  const { standing } = useStanding();
   const opKey = JSON.stringify(op);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: prepared once per change
@@ -54,7 +57,8 @@ export function ChangePanel({
   }, [opKey, net, wallet]);
 
   if (!wallet || !net || !view || balance === null) return <Notice>Reading the account.</Notice>;
-  const funded = balance > 0n;
+  const from = standing ? payerOf(standing, wallet.account) : null;
+  const funded = from !== null;
   const needed = approvalsNeeded(op, view, now);
 
   if (outcome) {
@@ -85,7 +89,7 @@ export function ChangePanel({
           <Effects
             net={net}
             tx={{ kind: 'KeystoreUpdate', fields: { update: approved } }}
-            from={wallet.account}
+            from={from ?? wallet.account}
             onReady={setEffectsOk}
           />
         ) : update ? (
@@ -99,8 +103,8 @@ export function ChangePanel({
       ) : needed === 1 ? (
         <Notice tone={SPONSOR_URL ? 'info' : 'warning'}>
           {SPONSOR_URL
-            ? 'The account holds nothing yet, so this wallet’s sponsor pays the fee. It cannot change anything you do not approve.'
-            : 'The account holds nothing yet and this wallet has no sponsor. Fund the account first.'}
+            ? 'Nothing here can pay the fee yet, so this wallet’s sponsor pays it. It cannot change anything you do not approve.'
+            : 'Nothing here can pay the network fee yet. “Your identity on the network” on the Account page says what to send and where.'}
         </Notice>
       ) : null}
       {error ? <Notice tone="danger">{error}</Notice> : null}

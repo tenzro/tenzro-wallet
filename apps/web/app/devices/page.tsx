@@ -7,6 +7,7 @@ import { KeystoreClient } from 'tenzro-sdk';
 import { AddDevice } from '@/components/add-device';
 import { ChangePanel } from '@/components/change-panel';
 import { HeldList } from '@/components/held-list';
+import { NetworkIdentity } from '@/components/network-identity';
 import { CodeBox, Field, Notice, Section, useAction } from '@/components/ui';
 import { useWallet } from '@/components/wallet-context';
 import { WALLET_NAME, rpId } from '@/lib/config';
@@ -120,6 +121,7 @@ function DeviceList() {
         </Notice>
       ) : null}
       <HeldList kinds={['add-device', 'remove']} />
+      <NetworkIdentity />
       <Button disabled={!net} onClick={() => setAdding(true)}>
         Add a device
       </Button>

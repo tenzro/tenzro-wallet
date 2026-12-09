@@ -23,6 +23,7 @@ import {
 import { type Wallet, sameAccount } from './account';
 import { fromBase64Url, toBase64Url, toHex } from './bytes';
 import { SPONSOR_URL } from './config';
+import { fitted, payerOf, standing } from './registration';
 
 // ── Reading ────────────────────────────────────────────────────────────
 
@@ -185,7 +186,7 @@ export function approveUpdate(
   update: KeystoreUpdate,
   signer: AccountSigner,
 ): Promise<KeystoreUpdate> {
-  return new KeystoreClient(rpc).approve(update, signer);
+  return fitted(rpc, signer).then((mine) => new KeystoreClient(rpc).approve(update, mine));
 }
 
 /** The digest every approval of `update` signs; shown so two screens can be compared. */
@@ -219,7 +220,7 @@ export function networkSender(rpc: RpcClient, sponsorUrl = SPONSOR_URL): Sender 
   const client = new KeystoreClient(rpc);
   return {
     async fromAccount(update, signer, account) {
-      return txHash(await client.send(signer, update, account));
+      return txHash(await client.send(await fitted(rpc, signer), update, account));
     },
     async sponsored(update) {
       if (!sponsorUrl) {
@@ -239,9 +240,9 @@ export function networkSender(rpc: RpcClient, sponsorUrl = SPONSOR_URL): Sender 
 }
 
 /**
- * Sends a change this device approves. From the account when it holds a
- * balance (this passkey's signature is its approval); otherwise this
- * passkey approves explicitly and the sponsor pays.
+ * Sends a change this device approves. Whoever can pay sends it: the fee
+ * address or the account (see `registration.ts`). Otherwise this passkey
+ * approves explicitly and the sponsor pays.
  */
 export async function sendChange(
   rpc: RpcClient,
@@ -249,13 +250,16 @@ export async function sendChange(
   wallet: Wallet,
   signer: AccountSigner,
   update: KeystoreUpdate,
-  balance: bigint,
+  _balance?: bigint,
 ): Promise<string> {
-  if (balance > 0n) return sender.fromAccount(update, signer, wallet.account);
+  const from = payerOf(await standing(rpc, wallet), wallet.account);
+  const mine = await fitted(rpc, signer);
+  // The account's own transaction carries this passkey's approval.
+  if (from && sameAccount(from, wallet.account)) return sender.fromAccount(update, signer, from);
   const approved = hasApproved(update, toHex(signer.mlDsaPublicKey()))
     ? update
-    : await new KeystoreClient(rpc).approve(update, signer);
-  return sender.sponsored(approved);
+    : await new KeystoreClient(rpc).approve(update, mine);
+  return from ? sender.fromAccount(approved, signer, from) : sender.sponsored(approved);
 }
 
 export type ChangeOutcome =
@@ -279,7 +283,7 @@ export async function change(
   const view = await client.getKeystore(wallet.account, wallet.anchor ?? undefined);
   const update = await client.prepare(wallet.account, op, wallet.anchor ?? undefined);
   if (approvalsNeeded(op, view, nowMs) > 1) {
-    const approved = await client.approve(update, signer);
+    const approved = await client.approve(update, await fitted(rpc, signer));
     return { request: encodeRequest({ kind: 'approve', update: approved }), waitingFor: 'passkey' };
   }
   return { sent: await sendChange(rpc, sender, wallet, signer, update, balance) };
@@ -313,7 +317,7 @@ export async function coApprove(
   }
   const needed = approvalsNeeded(req.update.op, view, nowMs);
   if (req.update.approvals.length + 1 < needed) {
-    const approved = await client.approve(req.update, signer);
+    const approved = await client.approve(req.update, await fitted(rpc, signer));
     return { request: encodeRequest({ kind: 'approve', update: approved }), waitingFor: 'passkey' };
   }
   return { sent: await sendChange(rpc, sender, wallet, signer, req.update, balance) };
@@ -467,10 +471,11 @@ export async function relay(
   req: ChangeRequest,
   signer: AccountSigner,
   ownAccount: string,
+  payFrom: string = ownAccount,
 ): Promise<string> {
   if (req.kind !== 'send') throw new Error('This change still needs approvals.');
   if (sameAccount(req.update.account, ownAccount)) {
     throw new Error('A locked account cannot send its own recovery; ask another account.');
   }
-  return sender.fromAccount(req.update, signer, ownAccount);
+  return sender.fromAccount(req.update, signer, payFrom);
 }

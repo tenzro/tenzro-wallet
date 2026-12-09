@@ -9,6 +9,7 @@ import { Mono, Notice, Section, useAction } from '@/components/ui';
 import { useWallet } from '@/components/wallet-context';
 import { Welcome } from '@/components/welcome';
 import { addWallet, proveOwnership, signerOf } from '@/lib/account';
+import { approveAgent, describeApproval, readApproval } from '@/lib/agent-approval';
 import { type Brand, readBrand } from '@/lib/brand';
 import { BRAND_URL } from '@/lib/config';
 import {
@@ -23,6 +24,7 @@ import {
   readTransaction,
   response,
 } from '@/lib/popup';
+import { sharedNames } from '@/lib/identities';
 import { sendFromAccount } from '@/lib/send';
 
 interface Pending {
@@ -80,6 +82,7 @@ export default function Approve() {
         if (method === 'tenzro_sendTransaction') tx = readTransaction(params);
         else if (method === 'tenzro_connect') readChallenge(params);
         else if (method === 'tenzro_addWallet') readSalt(params);
+        else if (method === 'tenzro_approveAgent') readApproval(params);
       } catch (e) {
         problem = (e as Error).message;
       }
@@ -125,13 +128,18 @@ export default function Approve() {
   const { request, origin } = pending;
   const connect = request.method === 'tenzro_connect';
   const adding = request.method === 'tenzro_addWallet';
+  const agent =
+    request.method === 'tenzro_approveAgent' && !pending.problem ? readApproval(request.params) : null;
+  const names = connect && (request.params as { names?: unknown } | null | undefined)?.names === true;
   const challenge = connect && !pending.problem ? readChallenge(request.params) : null;
 
   return (
     <>
     {header}
     <Section
-      title={connect ? 'Connect' : adding ? 'Add a wallet' : 'Approve a transaction'}
+      title={
+        connect ? 'Connect' : adding ? 'Add a wallet' : agent ? 'Approve for an agent' : 'Approve a transaction'
+      }
       description={
         <>
           Requested by <Mono>{origin}</Mono>
@@ -143,7 +151,8 @@ export default function Approve() {
       ) : connect ? (
         <p className="text-sm">
           The site will see your account <Mono>{wallet.account}</Mono> and identity.
-          {challenge ? ' Your passkey signs a one-time code to prove they are yours.' : ''} It cannot
+          {challenge ? ' Your passkey signs a one-time code to prove they are yours.' : ''}
+          {names ? ' It will also see the names of your identities and wallets and what is linked to them.' : ''} It cannot
           move anything without asking you here.
         </p>
       ) : adding ? (
@@ -151,6 +160,15 @@ export default function Approve() {
           A further wallet under your identity <Mono>{wallet.did}</Mono>, with the same passkey. The
           site will see its address.
         </p>
+      ) : agent ? (
+        <dl className="space-y-1 text-sm">
+          {describeApproval(agent).map(([k, v]) => (
+            <div key={k} className="flex justify-between gap-3">
+              <dt className="text-foreground-muted">{k}</dt>
+              <dd className="break-all text-right">{v}</dd>
+            </div>
+          ))}
+        </dl>
       ) : pending.tx ? (
         <Effects net={net} tx={pending.tx} from={wallet.account} onReady={setEffectsOk} />
       ) : null}
@@ -169,10 +187,17 @@ export default function Approve() {
                   ? await proveOwnership(net.rpc, wallet, proofMessage(origin, challenge))
                   : undefined;
                 answer({
-                  result: { account: wallet.account, did: wallet.did, ...(proof && { proof }) },
+                  result: {
+                    account: wallet.account,
+                    did: wallet.did,
+                    ...(proof && { proof }),
+                    ...(names && { names: sharedNames(wallet.account) }),
+                  },
                 });
               } else if (adding) {
                 answer({ result: await addWallet(net.rpc, wallet, readSalt(request.params)) });
+              } else if (agent) {
+                answer({ result: await approveAgent(net.rpc, wallet, agent, signerOf(wallet)) });
               } else if (pending.tx) {
                 const hash = await sendFromAccount(
                   net.rpc,

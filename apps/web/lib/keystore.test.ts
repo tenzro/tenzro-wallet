@@ -97,8 +97,16 @@ function view(rec: KeystoreRecord, independent: number): KeystoreView {
   };
 }
 
-function chain(v: KeystoreView) {
-  return scriptedRpc({ tenzro_getKeystore: () => v, eth_chainId: () => '0x3444' });
+function chain(v: KeystoreView, balance = 0n) {
+  return scriptedRpc({
+    tenzro_getKeystore: () => v,
+    eth_chainId: () => '0x3444',
+    // Who can pay: only the account holds anything here.
+    eth_getBalance: (p) => ((p as string[])[0] === ACCOUNT ? `0x${balance.toString(16)}` : '0x0'),
+    eth_gasPrice: () => '0x1',
+    tenzro_getTransactionHistory: () => ({ transactions: [] }),
+    tenzro_getAccountSigningKey: () => ({ slh_dsa: null }),
+  });
 }
 
 function walletOf(p: Passkey): Wallet {
@@ -162,7 +170,7 @@ describe('approvals the wallet asks for', () => {
 describe('sending changes', () => {
   it('sends from the funded account without a separate approval of the sender', async () => {
     const a = await device('Laptop');
-    const { rpc } = chain(view(record([credential(a.passkey)]), 1));
+    const { rpc } = chain(view(record([credential(a.passkey)]), 1), 10n ** 18n);
     const { sender, fromAccount, sponsored } = recordingSender();
     const out = await change(
       rpc,
@@ -225,7 +233,7 @@ describe('sending changes', () => {
     const a = await device('Laptop', shared);
     const b = await device('Phone', shared);
     const v = view(record([credential(a.passkey), credential(b.passkey)]), 2);
-    const { rpc } = chain(v);
+    const { rpc } = chain(v, 10n ** 18n);
     const { sender, fromAccount } = recordingSender();
     const op: KeystoreOp = { set_policy: { policy: 'two_credentials' } };
     const out = await change(rpc, sender, walletOf(a.passkey), a.signer, op, 5n, NOW);
@@ -292,7 +300,7 @@ describe('linking a device', () => {
     const a = await device('Laptop');
     const n = await device('Phone');
     const v = view(record([credential(a.passkey)]), 1);
-    const { rpc } = chain(v);
+    const { rpc } = chain(v, 10n ** 18n);
     const invite = decodeInvite(encodeInvite({ account: ACCOUNT, anchor: null }));
     const code = await linkRequest(rpc, invite, keystoreCredential(n.passkey), n.signer);
     const req = decodeRequest(code);

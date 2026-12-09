@@ -24,6 +24,7 @@ import {
   showCode,
   unseal,
 } from '@/lib/relay';
+import { sharedVault } from '@/lib/vault';
 import { approver } from '@/lib/submit';
 
 import { Modal } from './modal';
@@ -144,7 +145,15 @@ function Adding({ onClose }: { onClose(): void }) {
         balance ?? 0n,
       );
       settled.current = true;
-      if (session) await answerLink(session.id, result.state === 'approved' ? 'approved' : 'held', session.token);
+      const vault = sharedVault(wallet.account);
+      if (session) {
+        await answerLink(
+          session.id,
+          result.state === 'approved' ? 'approved' : 'held',
+          session.token,
+          vault ? await seal(session.key, { vault }) : undefined,
+        );
+      }
       await postNotice(result.state === 'approved' ? 'added' : 'held', asked.credentialId);
       setStep({ at: 'done', result, label: asked.label });
       await refresh();
@@ -264,8 +273,8 @@ function Adding({ onClose }: { onClose(): void }) {
             </Notice>
           ) : step.result.state === 'held' ? (
             <Notice tone="warning">
-              Approved and kept on this device. It is not on the network yet: the network fee needs
-              a little TNZO in this wallet. Send it from Devices once funded. Nothing is lost.
+              Approved and kept on this device. It is not on the network yet: Devices shows the fee, what
+              to send and where; press Send now once it is paid. Nothing is lost.
             </Notice>
           ) : (
             <>

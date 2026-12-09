@@ -25,6 +25,7 @@ import {
   seal,
   unseal,
 } from '@/lib/relay';
+import { type Vault, keepVault } from '@/lib/vault';
 
 type Step =
   | { at: 'code' }
@@ -101,9 +102,13 @@ export default function JoinPage() {
         created.prf.fill(0);
         setStep({ at: 'waiting', number: await matchNumber(decodeRequest(code).update) });
         stop.current = new AbortController();
-        followLink(l.id, stop.current.signal, (view) => {
+        followLink(l.id, stop.current.signal, async (view) => {
           if (view.state === 'approved' || view.state === 'held') {
             joinChannel(invite.channel);
+            if (view.answer) {
+              const shared = await unseal<{ vault: Vault }>(l.key, view.answer).catch(() => null);
+              if (shared?.vault) keepVault(invite.account, shared.vault);
+            }
             localStorage.setItem('wallet.joining', JSON.stringify({ account: invite.account, passkey }));
             setStep({ at: 'done', state: view.state });
           } else if (view.state === 'refused') {
