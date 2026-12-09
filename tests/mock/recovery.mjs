@@ -65,6 +65,7 @@ try {
   // Email alone gives no control.
   const c = await device(browser, engine, { width: 390 });
   await c.page.goto(`${BASE}/recover`);
+  await c.page.waitForTimeout(3000); // typing before the page is interactive is lost
   await c.page.getByLabel('Email address').fill('old@example.test');
   const n = mails().length;
   await c.page.getByRole('button', { name: 'Send the link' }).click();
@@ -110,6 +111,7 @@ try {
   const walletFile = readFileSync(await dl2.path(), 'utf8');
   const d = await device(browser, engine);
   await d.page.goto(`${BASE}/recover`);
+  await d.page.waitForTimeout(3000);
   await d.page.getByRole('button', { name: 'Use my recovery key file' }).click();
   await d.page.locator('input[type=file]').setInputFiles({ name: 'w.json', mimeType: 'application/json', buffer: Buffer.from(walletFile) });
   await d.page.getByLabel('Passphrase').fill(PASS);

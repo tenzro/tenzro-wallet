@@ -77,7 +77,10 @@ export async function device(browser, engine, { width = 1440, synced = false, ua
   if (engine !== 'chromium') await context.addInitScript(standIn, synced);
   const page = await context.newPage();
   const errors = [];
-  page.on('pageerror', (e) => errors.push(e.message));
+  page.on('pageerror', (e) => {
+    // WebKit reports a request cancelled by leaving the page this way.
+    if (!e.message.includes('due to access control checks')) errors.push(e.message);
+  });
   if (engine === 'chromium') {
     const cdp = await context.newCDPSession(page);
     await cdp.send('WebAuthn.enable', { enableUI: false });

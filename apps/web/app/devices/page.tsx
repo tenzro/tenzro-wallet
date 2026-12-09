@@ -60,7 +60,8 @@ function DeviceList() {
         {credentials.map((c) => {
           const mine = c.credential_id.replace(/^0x/, '') === wallet.passkey.credentialId;
           const waiting = listed.length > 0 && isWaiting(c, now);
-          const { name, added } = named(c.label);
+          // The wallet's first passkey carries no name on the network: this device knows its own.
+          const { name, added } = named(c.label || (mine ? wallet.passkey.label : ''));
           return (
             <li key={c.credential_id} className="space-y-3 py-3">
               <div className="flex items-start justify-between gap-3">

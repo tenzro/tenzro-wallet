@@ -448,6 +448,7 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL): Promise
       return {};
     }
     if (id === 'recover') {
+      if (!mailOn()) throw new Refusal(503, 'mail-off', 'This wallet cannot send mail yet.');
       const email = text(b.email, 200).trim().toLowerCase();
       limit(`recover:${sha(email)}`, 3, 3_600_000);
       for (const r of Object.values(state.emails)) {

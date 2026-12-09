@@ -13,8 +13,6 @@ import { readable } from '@/lib/readable';
 import {
   answerLink,
   cancelLink,
-  channelOf,
-  channelSecret,
   followLink,
   linkKeys,
   newCode,
@@ -255,7 +253,8 @@ export function MachineForm({ identity, onDone }: { identity: Identity; onDone()
       const c = newCode();
       const { id, key } = await linkKeys(c);
       const token = randomHex();
-      await openLink(id, await seal(key, { kind: 'machine' }), token, await channelOf(channelSecret()));
+      // No channel: a machine is not a new device of the wallet.
+      await openLink(id, await seal(key, { kind: 'machine' }), token, '');
       live.current = { id, token, key, done: false };
       setCode(c);
       await followLink(id, stop.signal, async (view) => {

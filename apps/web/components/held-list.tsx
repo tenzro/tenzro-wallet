@@ -39,7 +39,8 @@ export function HeldList({ kinds }: { kinds?: Held['kind'][] }) {
       {payable ? null : (
         <p className="text-sm">
           The network fee needs a little TNZO in this wallet. Receive some on Account, then send.
-          Your approval is kept here.
+          Your approval is kept here. The network may also ask for your identity to be written to
+          it first, which waits on a network fix.
         </p>
       )}
       {held.map((h) => (

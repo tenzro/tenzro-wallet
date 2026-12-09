@@ -46,7 +46,7 @@ export function HowProtected({ waits, email }: { waits: Waits | null; email: Ema
       ? { text: 'Add a second device, ideally on a different passkey account.', href: '/devices' }
       : !keyFile
         ? { text: 'Create a recovery key file and keep it apart from your devices.', href: '#key-file' }
-        : !email?.email
+        : email?.available && !email.email
           ? { text: 'Add a recovery email, so changes are told to you.', href: '#email' }
           : { text: 'Nothing urgent. Check now and then that your file still opens.', href: '#key-file' };
   const rows: [string, string][] = [
