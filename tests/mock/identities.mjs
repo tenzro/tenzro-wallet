@@ -46,7 +46,7 @@ try {
   const command = await p.getByRole('dialog').locator('textarea').inputValue();
   const code = /join-machine\.mjs (\S+)/.exec(command)[1];
   let out = '';
-  const child = execFile('node', [`${DIST}/public/join-machine.mjs`, code, BASE], { cwd: '/tmp/wallet-mock' });
+  const child = execFile('node', [`${DIST}/public/join-machine.mjs`, code, BASE], { cwd: process.env.WALLET_TMP ?? '/tmp/wallet-mock' });
   child.stdout.on('data', (d) => (out += d));
   const done = new Promise((r) => child.on('exit', r));
   await p.getByText('wants to be linked').waitFor();

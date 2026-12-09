@@ -9,7 +9,7 @@ const require = createRequire(import.meta.url);
 export const pw = require(process.env.PLAYWRIGHT ?? 'playwright-core');
 export const BASE = 'http://localhost:4391';
 const DIST = process.env.WALLET_DIST ?? fileURLToPath(new URL('../../apps/web/dist', import.meta.url));
-const TMP = '/tmp/wallet-mock';
+const TMP = process.env.WALLET_TMP ?? '/tmp/wallet-mock';
 export const MAIL = `${TMP}/mail.jsonl`;
 export const SHOTS = `${TMP}/shots`;
 

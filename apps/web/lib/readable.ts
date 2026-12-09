@@ -35,6 +35,6 @@ export function readable(e: unknown): string {
     return `The Tenzro network refused this step. Try again in a few minutes. (Network's answer: ${message})`;
   }
   // The wallet's own messages are plain Errors; anything else is a browser's or a fault.
-  if (name === 'Error' || name === 'PrfUnsupported') return message;
+  if (name === 'Error' || name === 'PrfUnsupported' || name === 'RelayError') return message;
   return 'This step did not finish. Reload the page and try again.';
 }

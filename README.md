@@ -89,6 +89,42 @@ Strict-Transport-Security: max-age=31536000
 `connect-src` must reach your seeds and the network's RPC operators; list
 them instead of `https:` if you prefer.
 
+## The host (optional)
+
+The wallet still works as a static site. QR device linking, notices between
+devices and recovery email need the small host in `apps/web/server`:
+`pnpm --filter @tenzro/web build:host` packs it with the export into
+`apps/web/dist`. It holds no key and no authority.
+
+| Variable | Meaning |
+|---|---|
+| `WALLET_ORIGIN` | The wallet's address, used in mailed links and to check requests. |
+| `WALLET_RPC` | The node it asks whether a passkey acts for an account. |
+| `WALLET_CONNECT_SRC` | `connect-src` of the content policy it sends. |
+| `RESEND_API_KEY`, `MAIL_FROM` | Mail. Without them recovery email says it is not available. |
+
+Tests of it and of the screens, against a stand-in network:
+`tests/mock/build.sh`, then `node tests/mock/{devices,identities,recovery}.mjs <engine>`.
+
+## Identities
+
+```
+Root identity (a person, or an organisation)
+└─ owns ─ identity
+          ├─ linked to ─ wallets
+          └─ linked to ─ agents or machines
+```
+
+The order everywhere is identity, then wallet, then agent or machine. An agent
+or machine has one of three levels: `ask` (Ask me every time), `limits`
+(Within limits I set, the default) and `own` (On its own).
+
+What the network (0.2.4) enforces: an agent's limits, payees and step-up
+approvals; recovery signers with their wait and cancel; device changes. Kept by
+this wallet only: identity and wallet names and their links, machine ownership
+(by the owner's signed approval), held actions that
+move no money, and the record of approvals.
+
 ## Sites
 
 A site opens `https://<wallet>/approve` with `window.open`, waits for
