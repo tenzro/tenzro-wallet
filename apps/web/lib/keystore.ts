@@ -180,6 +180,14 @@ export function completesWith(update: KeystoreUpdate, publicKey: string, needed:
   return !hasApproved(update, publicKey) && update.approvals.length + 1 >= needed;
 }
 
+/**
+ * `update` without this key's approval. One made before the network held the
+ * key's second half is refused now; the device signs it again as it sends.
+ */
+export function withoutApproval(update: KeystoreUpdate, publicKey: string): KeystoreUpdate {
+  return { ...update, approvals: update.approvals.filter((a) => !sameId(a.public_key, publicKey)) };
+}
+
 /** Adds this device's approval to `update`; sends nothing. */
 export function approveUpdate(
   rpc: RpcClient,

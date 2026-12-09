@@ -6,8 +6,9 @@ import { useEffect, useState } from 'react';
 import { LIMIT, needs, payerOf } from '@/lib/registration';
 import { SPONSOR_URL } from '@/lib/config';
 import { type Held, drop, loadHeld } from '@/lib/held';
+import { toHex } from '@/lib/bytes';
 import { record } from '@/lib/journal';
-import { decodeRequest, networkSender, readKeystore, sendChange } from '@/lib/keystore';
+import { decodeRequest, networkSender, withoutApproval, readKeystore, sendChange } from '@/lib/keystore';
 import { approver } from '@/lib/submit';
 
 import { exact, useStanding } from './network-identity';
@@ -61,7 +62,14 @@ export function HeldList({ kinds }: { kinds?: Held['kind'][] }) {
                   if (view.commitment !== update.previous_commitment) {
                     throw new Error('Your wallet changed since you approved this. Discard it and do it again.');
                   }
-                  await sendChange(net.rpc, networkSender(net.rpc), wallet, await approver(net.rpc, wallet), update, balance ?? 0n);
+                  const signer = await approver(net.rpc, wallet);
+                  await sendChange(
+                    net.rpc,
+                    networkSender(net.rpc),
+                    wallet,
+                    signer,
+                    withoutApproval(update, toHex(signer.mlDsaPublicKey())),
+                  );
                   record(h.kind === 'recovery-key' ? 'recovery' : 'device', `Sent: ${h.what}.`);
                   drop(h.id);
                   await refresh();
