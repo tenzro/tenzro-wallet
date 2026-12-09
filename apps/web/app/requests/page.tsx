@@ -7,6 +7,7 @@ import { KeystoreClient, type KeystoreUpdate } from 'tenzro-sdk';
 import { Effects } from '@/components/effects';
 import { CodeBox, Field, Mono, Notice, Section, useAction } from '@/components/ui';
 import { Waiting } from '@/components/waiting';
+import { useStanding } from '@/components/network-identity';
 import { useWallet } from '@/components/wallet-context';
 import { sameAccount, signerOf } from '@/lib/account';
 import { toHex } from '@/lib/bytes';
@@ -25,6 +26,7 @@ import {
   relay,
   sendChange,
 } from '@/lib/keystore';
+import { payerOf } from '@/lib/registration';
 
 /**
  * Every change that needs another passkey, a guardian, or another account to
@@ -77,6 +79,7 @@ export default function Requests() {
 
 function Review({ req }: { req: ChangeRequest }) {
   const { wallet, net, balance, refresh } = useWallet();
+  const { standing } = useStanding();
   const [print, setPrint] = useState('');
   const [effectsOk, setEffectsOk] = useState(false);
   const [result, setResult] = useState<{ sent?: string; code?: string; note?: string } | null>(
@@ -113,9 +116,10 @@ function Review({ req }: { req: ChangeRequest }) {
     };
   }, [req, net, account]);
 
+  const from = standing && wallet ? payerOf(standing, wallet.account) : null;
   if (!wallet || !net || balance === null) return <Notice>Sign in to act on requests.</Notice>;
   const ownAccount = sameAccount(req.update.account, wallet.account);
-  const finalApproval = req.kind === 'approve' && ownAccount && balance > 0n && completes !== false;
+  const finalApproval = req.kind === 'approve' && ownAccount && from !== null && completes !== false;
   const fromOwn = req.kind === 'send' || finalApproval;
   const simulate = req.kind === 'send' ? req.update : approved;
 
@@ -153,13 +157,13 @@ function Review({ req }: { req: ChangeRequest }) {
         <Effects
           net={net}
           tx={{ kind: 'KeystoreUpdate', fields: { update: simulate } }}
-          from={wallet.account}
+          from={from ?? wallet.account}
           onReady={setEffectsOk}
         />
       ) : null}
       {req.kind === 'send' && !ownAccount ? (
         <Notice>
-          Your account pays the fee to send it. You authorize nothing on their account by doing so.
+          Your wallet pays the fee to send it. You authorize nothing on their account by doing so.
         </Notice>
       ) : null}
       {error ? <Notice tone="danger">{error}</Notice> : null}
@@ -201,7 +205,7 @@ function Review({ req }: { req: ChangeRequest }) {
           disabled={
             pending ||
             (req.kind === 'approve' && !ownAccount) ||
-            (req.kind === 'send' && (ownAccount || balance === 0n)) ||
+            (req.kind === 'send' && (ownAccount || from === null)) ||
             (req.kind === 'send' && !effectsOk) ||
             (req.kind === 'approve' && ownAccount && completes === null)
           }
@@ -233,7 +237,7 @@ function Review({ req }: { req: ChangeRequest }) {
                       : 'Approved. More guardians must approve: pass this code on.',
                 });
               } else {
-                setResult({ sent: await relay(sender, req, signer, wallet.account) });
+                setResult({ sent: await relay(sender, req, signer, wallet.account, from ?? wallet.account) });
               }
               await refresh();
             })

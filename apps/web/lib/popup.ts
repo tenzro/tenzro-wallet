@@ -16,6 +16,7 @@ export type PopupMethod =
   | 'tenzro_connect'
   | 'tenzro_addWallet'
   | 'tenzro_sendTransaction'
+  | 'tenzro_approveAgent'
   | 'tenzro_disconnect';
 
 export interface PopupRequest {
@@ -42,6 +43,7 @@ const METHODS: readonly string[] = [
   'tenzro_connect',
   'tenzro_addWallet',
   'tenzro_sendTransaction',
+  'tenzro_approveAgent',
   'tenzro_disconnect',
 ];
 

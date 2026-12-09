@@ -55,11 +55,13 @@ interface State {
   emails: Record<string, EmailRecord>;
   notices: Record<string, Notice[]>;
   tokens: Record<string, { kind: string; account: string; at: number }>;
+  /** Encrypted names, filed under a hash; the host cannot read them. */
+  books: Record<string, { box: string; at: number }>;
 }
 
 mkdirSync(STATE_DIR, { recursive: true });
 const STATE_FILE = join(STATE_DIR, 'wallet-state.json');
-let state: State = { emails: {}, notices: {}, tokens: {} };
+let state: State = { emails: {}, notices: {}, tokens: {}, books: {} };
 try {
   state = { ...state, ...JSON.parse(readFileSync(STATE_FILE, 'utf8')) };
 } catch {
@@ -279,6 +281,21 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL): Promise
   const post = req.method === 'POST';
   if (post && req.headers.origin && req.headers.origin !== ORIGIN) {
     throw new Refusal(403, 'origin', 'Not allowed from this page.');
+  }
+
+  if (area === 'book') {
+    const place = sha(hex64(id));
+    if (!post) return { box: state.books[place]?.box ?? null };
+    limit(`book:${ip}`, 120, 600_000);
+    const b = await body(req);
+    const box = text(b.box, 60_000);
+    if (!state.books[place]) {
+      limit(`book-new:${ip}`, 12, 3_600_000);
+      if (Object.keys(state.books).length >= 20_000) throw new Refusal(507, 'full', 'No room for more.');
+    }
+    state.books[place] = { box, at: now };
+    save();
+    return { ok: true };
   }
 
   if (area === 'link') {

@@ -11,6 +11,7 @@ import {
 } from 'tenzro-sdk';
 
 import { isAccount, ledgerSlot, weiJson } from './bytes';
+import { fitted } from './registration';
 
 /** A native transfer of `amount` base units to `to`. */
 export function transfer(to: string, amount: bigint): TypedTransaction {
@@ -26,7 +27,7 @@ export async function sendFromAccount(
   account: string,
   tx: TypedTransaction,
 ): Promise<string> {
-  const result = await new TypedTxClient(rpc).send(signer, { ...tx, from: account });
+  const result = await new TypedTxClient(rpc).send(await fitted(rpc, signer), { ...tx, from: account });
   if (typeof result === 'string') return result;
   const r = result as { tx_hash?: string; hash?: string } | null;
   return r?.tx_hash ?? r?.hash ?? '';

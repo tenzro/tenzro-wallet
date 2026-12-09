@@ -15,6 +15,8 @@ import {
   evaluatePrf,
   registerWithPrf,
 } from '@tenzro/keys';
+
+import { remember } from './vault';
 import { type KeystoreCredential, registrationFacts } from 'tenzro-sdk';
 
 import { fromHex, toHex } from './bytes';
@@ -110,7 +112,7 @@ export async function createPasskey(
   const facts = registrationFacts(held.authenticatorData);
   // Most authenticators answer the PRF only at an assertion: ask once more.
   const prf =
-    atCreate ?? (await evaluatePrf(api, { rpId: opts.rpId, credentialId: held.credentialId })).prf;
+    atCreate ?? (await opened(api, { rpId: opts.rpId, credentialId: held.credentialId })).prf;
   const keys = await compute().publicKeys(prf, ACCOUNT_KEY_LABEL);
   return {
     rpId: opts.rpId,
@@ -124,6 +126,14 @@ export async function createPasskey(
     registrationAuthenticatorData: held.authenticatorData,
     prf,
   };
+}
+
+/** The passkey's PRF output; also lets this browser find the account's names. */
+async function opened(...args: Parameters<typeof evaluatePrf>) {
+  const result = await evaluatePrf(...args);
+  const id = args[1].credentialId ?? (result as { credentialId?: Uint8Array }).credentialId;
+  if (id) await remember(toHex(id), result.prf).catch(() => undefined);
+  return result;
 }
 
 /** The keystore entry for `passkey`. The chain sets its timing fields. */
@@ -169,7 +179,7 @@ export class PasskeySigner extends PrfAccountSigner {
       fromHex(passkey.publicKey),
       async () =>
         (
-          await evaluatePrf(api, {
+          await opened(api, {
             rpId: passkey.rpId,
             credentialId: fromHex(passkey.credentialId),
           })
@@ -179,6 +189,32 @@ export class PasskeySigner extends PrfAccountSigner {
         ...(passkey.slhDsaPublicKey ? { slhDsaKey: fromHex(passkey.slhDsaPublicKey) } : {}),
       },
     );
+  }
+}
+
+/**
+ * One passkey prompt for several signatures of one action: the PRF output is
+ * kept until `use` returns, then wiped.
+ */
+export async function signOnce<T>(
+  passkey: Passkey,
+  use: (signer: PrfAccountSigner) => Promise<T>,
+  api: CredentialsApi = browserCredentials(),
+): Promise<T> {
+  let held: Uint8Array | null = null;
+  const prf = async () => {
+    held ??= (await opened(api, { rpId: passkey.rpId, credentialId: fromHex(passkey.credentialId) })).prf;
+    return held.slice();
+  };
+  try {
+    return await use(
+      new PrfAccountSigner(fromHex(passkey.publicKey), prf, {
+        slhDsa: true,
+        ...(passkey.slhDsaPublicKey ? { slhDsaKey: fromHex(passkey.slhDsaPublicKey) } : {}),
+      }),
+    );
+  } finally {
+    (held as Uint8Array | null)?.fill(0);
   }
 }
 
@@ -195,7 +231,7 @@ export async function pickPasskey(
   rpId: string,
   api: CredentialsApi = browserCredentials(),
 ): Promise<string> {
-  const { prf, credentialId } = await evaluatePrf(api, { rpId });
+  const { prf, credentialId } = await opened(api, { rpId });
   prf.fill(0);
   return toHex(credentialId);
 }
@@ -205,7 +241,7 @@ export async function slhDsaKeyOf(
   passkey: Passkey,
   api: CredentialsApi = browserCredentials(),
 ): Promise<string> {
-  const { prf } = await evaluatePrf(api, {
+  const { prf } = await opened(api, {
     rpId: passkey.rpId,
     credentialId: fromHex(passkey.credentialId),
   });

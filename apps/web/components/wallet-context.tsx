@@ -7,6 +7,7 @@ import { type Wallet, forgetWallet, loadWallet, saveWallet } from '@/lib/account
 import { readKeystore } from '@/lib/keystore';
 import { type Network, network } from '@/lib/network';
 import { balanceOf } from '@/lib/send';
+import { sync } from '@/lib/vault';
 import { startSigningWorker } from '@/lib/worker-compute';
 
 interface WalletState {
@@ -51,6 +52,19 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
     setView(null);
     setBalance(null);
   }, []);
+
+  // Names of identities and wallets follow the account between browsers.
+  useEffect(() => {
+    if (!wallet) return;
+    const run = () => void sync(wallet.account, wallet.passkey.credentialId);
+    run();
+    window.addEventListener('wallet-vault', run);
+    window.addEventListener('wallet-book-changed', run);
+    return () => {
+      window.removeEventListener('wallet-vault', run);
+      window.removeEventListener('wallet-book-changed', run);
+    };
+  }, [wallet]);
 
   const refresh = useCallback(async () => {
     setNow(Date.now());
