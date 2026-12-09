@@ -44,10 +44,12 @@ try {
   // A machine, enrolled by its command.
   await p.getByRole('button', { name: 'Add a machine' }).click();
   const command = await p.getByRole('dialog').locator('textarea').inputValue();
-  const code = /join-machine\.mjs (\S+)/.exec(command)[1];
+  const code = /node join-machine\.mjs (\S+)/.exec(command)[1];
   let out = '';
   const child = execFile('node', [`${DIST}/public/join-machine.mjs`, code, BASE], { cwd: process.env.WALLET_TMP ?? '/tmp/wallet-mock' });
   child.stdout.on('data', (d) => (out += d));
+  child.stderr.on('data', (d) => (out += d));
+  child.on('exit', (c) => console.log('  machine script exit', c, out.trim().slice(0, 300)));
   const done = new Promise((r) => child.on('exit', r));
   await p.getByText('wants to be linked').waitFor();
   const shown = await p.getByTestId('match-number').innerText();
@@ -73,6 +75,7 @@ try {
   await p.getByText('asks to pay $7').waitFor();
   must((await p.getByText('asks to pay $9').count()) === 0, 'a lapsed request can no longer be answered');
   await p.getByRole('button', { name: 'Approve' }).first().click();
+  await p.getByText('asks to pay $7').waitFor({ state: 'hidden' });
   await p.getByRole('button', { name: 'Refuse' }).first().click();
   await p.getByText('Nothing is waiting for you').waitFor();
   must(true, 'held actions approved and refused');

@@ -72,7 +72,7 @@ export default function ActivityPage() {
         For you and everything you own. Network records come from the network; entries marked “this
         device” are your own approvals, kept here.
       </p>
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 [&>*]:min-w-0">
         <Select label="Identity" value={filter.identity ?? ''} onChange={set('identity')} options={[['you', 'You'], ...book.identities.map((i): [string, string] => [i.id, i.name])]} />
         <Select label="Wallet" value={filter.wallet ?? ''} onChange={set('wallet')} options={wallets.map((w): [string, string] => [w, w])} />
         <Select label="Kind" value={filter.kind ?? ''} onChange={set('kind')} options={KINDS.map((k): [string, string] => [k, k])} />
