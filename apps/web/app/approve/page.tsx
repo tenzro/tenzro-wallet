@@ -9,6 +9,8 @@ import { Mono, Notice, Section, useAction } from '@/components/ui';
 import { useWallet } from '@/components/wallet-context';
 import { Welcome } from '@/components/welcome';
 import { addWallet, proveOwnership, signerOf } from '@/lib/account';
+import { type Brand, readBrand } from '@/lib/brand';
+import { BRAND_URL } from '@/lib/config';
 import {
   POPUP_PROTOCOL,
   type PopupError,
@@ -37,6 +39,14 @@ export default function Approve() {
   const [effectsOk, setEffectsOk] = useState(false);
   const action = useAction();
   const opener = useRef<Window | null>(null);
+  const [brand, setBrand] = useState<Brand | null>(null);
+  const from = pending?.origin;
+
+  // A developer's site names its project; its name and logo show only if this origin is the project's.
+  useEffect(() => {
+    const pk = new URLSearchParams(window.location.search).get('pk');
+    if (pk && from) readBrand(BRAND_URL, pk, from).then(setBrand);
+  }, [from]);
 
   const answer = useCallback(
     (body: { result: unknown } | { error: PopupError }) => {
@@ -92,19 +102,22 @@ export default function Approve() {
       </Notice>
     );
   }
+  const header = pending ? <Asking brand={brand} origin={pending.origin} /> : null;
   if (!pending) return <Notice>Waiting for the site.</Notice>;
   if (!net) return <Notice>Reaching the network.</Notice>;
   if (!wallet) {
     return (
       <>
+        {header}
         <Notice>
-          <Mono>{pending.origin}</Mono> is asking for your wallet, and this browser has none signed
-          in. Create your account or sign in below; the request continues here.
+          {brand?.name ?? <Mono>{pending.origin}</Mono>} is asking for your wallet, and this browser
+          has none signed in. Create your account or sign in below; the request continues here.
         </Notice>
         <Welcome inPopup />
         <Button variant="ghost" onClick={() => answer({ error: USER_REJECTED })}>
           Decline
         </Button>
+        {brand?.tenzro_line ? <TenzroLine /> : null}
       </>
     );
   }
@@ -115,6 +128,8 @@ export default function Approve() {
   const challenge = connect && !pending.problem ? readChallenge(request.params) : null;
 
   return (
+    <>
+    {header}
     <Section
       title={connect ? 'Connect' : adding ? 'Add a wallet' : 'Approve a transaction'}
       description={
@@ -177,5 +192,29 @@ export default function Approve() {
         </Button>
       </div>
     </Section>
+    {brand?.tenzro_line ? <TenzroLine /> : null}
+    </>
+  );
+}
+
+function TenzroLine() {
+  return <p className="text-center text-[11px] text-foreground-muted">identity by Tenzro</p>;
+}
+
+/** Whose service asks, and the site that really asked: the second is the browser's word, never the site's. */
+function Asking({ brand, origin }: { brand: Brand | null; origin: string }) {
+  return (
+    <div className="space-y-2 pb-1" style={brand?.color ? { borderTop: `4px solid ${brand.color}`, paddingTop: 12 } : undefined}>
+      {brand ? (
+        <div className="flex items-center gap-3">
+          {/* biome-ignore lint/a11y/useAltText: decorative, the name follows */}
+          {brand.logo ? <img src={brand.logo} alt="" className="h-9 w-9 object-contain" /> : null}
+          <p className="text-base font-medium">{brand.name}</p>
+        </div>
+      ) : null}
+      <p className="text-xs text-foreground-muted break-all">
+        Asked by {origin}. Your keys stay on this device.
+      </p>
+    </div>
   );
 }

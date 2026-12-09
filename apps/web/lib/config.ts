@@ -13,6 +13,7 @@ const env = {
   second: process.env.NEXT_PUBLIC_WALLET_SECOND_RPC,
   chainId: process.env.NEXT_PUBLIC_WALLET_CHAIN_ID,
   sponsor: process.env.NEXT_PUBLIC_WALLET_SPONSOR_URL,
+  brand: process.env.NEXT_PUBLIC_WALLET_BRAND_URL,
 };
 
 function list(value: string | undefined): string[] {
@@ -59,3 +60,6 @@ export const CHAIN_ID: number = env.chainId ? Number(env.chainId) : NETWORK_CHAI
  * pays and can change nothing.
  */
 export const SPONSOR_URL: string | undefined = env.sponsor || undefined;
+
+/** Where a developer's project says how it presents itself on the approve page. */
+export const BRAND_URL: string = env.brand || 'https://wallet.tenzro.xyz/api';

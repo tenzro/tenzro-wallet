@@ -10,6 +10,11 @@ act for it. The wallet builds every change with the open SDK
 it holds no stored key and runs no server of its own. It is built for the Tenzro
 Network, chain id `13380` (`0x3444`).
 
+## A developer's project on the approve page
+
+A site that opens `/approve?pk=...` is shown with its project's name and logo, read from
+`NEXT_PUBLIC_WALLET_BRAND_URL` (allow it in `connect-src`) only when the asking origin is the project's own.
+
 ## What it does
 
 - **One-tap account.** A passkey on this device creates the account. No seed
