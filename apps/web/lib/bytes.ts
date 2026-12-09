@@ -44,7 +44,7 @@ export function parseTnzo(text: string): bigint {
   return BigInt(whole) * 10n ** 18n + BigInt(frac.padEnd(18, '0') || '0');
 }
 
-/** Base units as the network's JSON carries them: a number while exact, else decimal text. */
-export function weiJson(wei: bigint): number | string {
-  return wei <= BigInt(Number.MAX_SAFE_INTEGER) ? Number(wei) : wei.toString();
+/** Base units as the network's JSON carries them: an integer literal, kept exact past 2^53. */
+export function weiJson(wei: bigint): number | bigint {
+  return wei <= BigInt(Number.MAX_SAFE_INTEGER) ? Number(wei) : wei;
 }
