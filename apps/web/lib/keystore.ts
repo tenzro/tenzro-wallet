@@ -23,6 +23,7 @@ import {
 import { type Wallet, sameAccount } from './account';
 import { fromBase64Url, toBase64Url, toHex } from './bytes';
 import { SPONSOR_URL } from './config';
+import { langOf, sponsorMessage, sponsorOff } from './fee-words';
 import { fitted, payerOf, standing } from './registration';
 
 // ── Reading ────────────────────────────────────────────────────────────
@@ -232,16 +233,14 @@ export function networkSender(rpc: RpcClient, sponsorUrl = SPONSOR_URL): Sender 
     },
     async sponsored(update) {
       if (!sponsorUrl) {
-        throw new Error(
-          'This account holds nothing yet and this wallet has no sponsor. Fund the account, or share the request code with someone who will send it.',
-        );
+        throw new Error(sponsorOff(langOf(globalThis.navigator?.language)));
       }
       const res = await fetch(sponsorUrl, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ update }),
       });
-      if (!res.ok) throw new Error(`The sponsor refused the change (${res.status}).`);
+      if (!res.ok) throw new Error(sponsorMessage(res.status, langOf(globalThis.navigator?.language)));
       return txHash(await res.json());
     },
   };

@@ -6,6 +6,7 @@ import { KeystoreClient, type KeystoreOp, type KeystoreUpdate } from 'tenzro-sdk
 
 import { signerOf } from '@/lib/account';
 import { SPONSOR_URL } from '@/lib/config';
+import { WORDS, useLang } from '@/lib/fee-words';
 import { payerOf } from '@/lib/registration';
 import {
   type ChangeOutcome,
@@ -39,6 +40,7 @@ export function ChangePanel({
   extra?: React.ReactNode;
 }) {
   const { wallet, net, view, balance, now, refresh } = useWallet();
+  const lang = useLang();
   const [update, setUpdate] = useState<KeystoreUpdate | null>(null);
   const [effectsOk, setEffectsOk] = useState(false);
   const [approved, setApproved] = useState<KeystoreUpdate | null>(null);
@@ -103,7 +105,7 @@ export function ChangePanel({
       ) : needed === 1 ? (
         <Notice tone={SPONSOR_URL ? 'info' : 'warning'}>
           {SPONSOR_URL
-            ? 'Nothing here can pay the fee yet, so this wallet’s sponsor pays it. It cannot change anything you do not approve.'
+            ? WORDS[lang].sponsored
             : 'Nothing here can pay the network fee yet. “Your identity on the network” on the Account page says what to send and where.'}
         </Notice>
       ) : null}

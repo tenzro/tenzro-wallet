@@ -106,6 +106,14 @@ devices and recovery email need the small host in `apps/web/server`:
 Tests of it and of the screens, against a stand-in network:
 `tests/mock/build.sh`, then `node tests/mock/{devices,identities,recovery}.mjs <engine>`.
 
+## Fees and spam
+
+Every change on the network carries a small fee. The fee keeps the network free of spam. Registering an identity costs about 0.2 TNZO today (0.1 fixed fee twice, plus the network fee); adding a device or recovery costs about 0.0005 each. On a test network, test TNZO has no money value.
+
+To register: copy the fee address on the Account page (the passkey's own address, not the wallet address), send it the amount shown, press Check again, then Register identity. It takes about three minutes; keep the page open.
+
+A sponsor is a business that pays the fee for you. Its relay pays only for changes you approved, a limited number per address and per hour. When the limit is reached or the sponsor has no funds left, the wallet says so, keeps your approval, and you can send the fee yourself. The words are in `apps/web/lib/fee-words.ts` (English and Finnish; Finnish is chosen when the browser asks for it).
+
 ## Identities
 
 ```
