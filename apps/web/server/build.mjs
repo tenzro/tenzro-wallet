@@ -19,5 +19,9 @@ await build({
   legalComments: 'none',
 });
 await cp(`${web}out`, `${dist}/public`, { recursive: true });
+// Furcate starts `node` for a Node project: one with nothing to install.
+const host = { name: 'tenzro-wallet-host', version: '1.0.0' };
+await writeFile(`${dist}/package.json`, `${JSON.stringify({ ...host, private: true, type: 'module' }, null, 2)}\n`);
+await writeFile(`${dist}/package-lock.json`, `${JSON.stringify({ ...host, lockfileVersion: 3, requires: true, packages: { '': host } }, null, 2)}\n`);
 await writeFile(`${dist}/furcate-deploy.json`, `${JSON.stringify({ start: ['node', 'server.mjs'] }, null, 2)}\n`);
 console.log('host packed in apps/web/dist');

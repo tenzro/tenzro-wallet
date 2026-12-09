@@ -24,13 +24,13 @@ try {
   await p.getByRole('button', { name: 'Advanced' }).waitFor({ timeout: 300_000 });
   must(true, 'identity then wallet, each with a passkey approval');
   // The warning cannot be skipped.
-  await p.getByText('On its own', { exact: true }).click();
+  await p.getByRole('radio', { name: /^On its own/ }).check();
   const go = p.getByRole('dialog').getByRole('button', { name: 'Approve with passkey' });
   must(await go.isDisabled(), 'on its own: approve is disabled until the warning is confirmed');
   await noOverflow(p, `${engine}-agent-warning-390`);
   await p.getByRole('checkbox').check();
   must(!(await go.isDisabled()), 'confirming enables it');
-  await p.getByText('Within limits I set', { exact: true }).click();
+  await p.getByRole('radio', { name: /^Within limits I set/ }).check();
   await go.click();
   await p.getByRole('dialog').waitFor({ state: 'hidden' });
   await p.getByRole('button', { name: /Research helper/ }).click();
